@@ -244,7 +244,7 @@ class AudioEngine(private val context: Context) {
     fft(real, imag)
     val spectrum = FloatArray(FFT_SIZE / 2)
     for (i in spectrum.indices) {
-      spectrum[i] = hypot(real[i], imag[i]).toFloat()
+      spectrum[i] = (hypot(real[i], imag[i]) / (FFT_SIZE / 2.0)).toFloat().coerceIn(0f, 1f)
     }
     updateBands(spectrum)
     synchronized(dataLock) {
@@ -262,7 +262,7 @@ class AudioEngine(private val context: Context) {
     for (i in 1 until half) {
       val real = fftBytes[2 * i].toInt()
       val imag = fftBytes[2 * i + 1].toInt()
-      spectrum[i] = hypot(real.toDouble(), imag.toDouble()).toFloat() / 128f
+      spectrum[i] = (hypot(real.toDouble(), imag.toDouble()).toFloat() / 128f).coerceIn(0f, 1f)
     }
     updateBands(spectrum)
   }
@@ -277,18 +277,19 @@ class AudioEngine(private val context: Context) {
       for (band in bins.indices) {
         val low = (minBin * (maxBin.toDouble() / minBin).pow(band.toDouble() / bins.size)).toInt().coerceIn(minBin, maxBin)
         val high = (minBin * (maxBin.toDouble() / minBin).pow((band + 1).toDouble() / bins.size)).toInt().coerceIn(low + 1, maxBin + 1)
-        var sum = 0f
+        var energy = 0f
         var peak = 0f
         for (bin in low until high) {
           val value = spectrum[bin].coerceAtLeast(0f)
-          sum += value
+          energy += value * value
           peak = max(peak, value)
         }
-        val average = sum / (high - low).coerceAtLeast(1)
-        val target = (sqrt(average) * 4.5f + peak * 0.35f).times(gain).coerceIn(0f, 1f)
+        val rms = sqrt(energy / (high - low).coerceAtLeast(1))
+        // Keep each logarithmic frequency band independent; avoid clipping
+        // almost every column to full height on ordinary music.
+        val target = ((rms * 3.2f) + (peak * 0.12f)).times(gain).coerceIn(0f, 1f)
         val current = bins[band]
-        // Fast attack follows transients; controlled release avoids jitter.
-        val response = if (target > current) 0.38f else (1f - smoothingFactor).coerceIn(0.08f, 0.42f)
+        val response = if (target > current) 0.58f else (1f - smoothingFactor).coerceIn(0.10f, 0.38f)
         bins[band] = current + (target - current) * response
       }
     }
