@@ -83,7 +83,8 @@ class AudioEngine(private val context: Context) {
       player.setDataSource(context, uri)
       player.setOnPreparedListener { mp ->
         mp.isLooping = true
-        mp.setVolume(volume, volume)
+        mp.setVolume(0f, 0f)
+        // Video playback is muted by default; spectrum analysis still reads its audio session.
         // Keep the imported video visible while the external audio plays.
         videoPlayer?.let { video ->
           try { video.setVolume(0f, 0f); if (!video.isPlaying) video.start() } catch (_: Exception) {}
@@ -129,7 +130,7 @@ class AudioEngine(private val context: Context) {
       player.setDisplay(videoSurfaceHolder)
       player.setOnPreparedListener { mp ->
         mp.isLooping = true
-        mp.setVolume(volume, volume)
+        mp.setVolume(0f, 0f)
         mp.start()
         isPlaying = true
         trackDurationMs = mp.duration.coerceAtLeast(1)
@@ -271,7 +272,6 @@ class AudioEngine(private val context: Context) {
     if (spectrum.isEmpty()) return
     val maxBin = spectrum.lastIndex
     val minBin = 1
-    val gain = sensitivity.coerceIn(0.1f, 5f)
     val smoothingFactor = smoothing.coerceIn(0f, 0.98f)
     synchronized(dataLock) {
       for (band in bins.indices) {
@@ -287,9 +287,9 @@ class AudioEngine(private val context: Context) {
         val rms = sqrt(energy / (high - low).coerceAtLeast(1))
         // Keep each logarithmic frequency band independent; avoid clipping
         // almost every column to full height on ordinary music.
-        val target = ((rms * 3.2f) + (peak * 0.12f)).times(gain).coerceIn(0f, 1f)
+        val target = ((rms * 4.2f) + (peak * 0.42f)).coerceIn(0f, 1f)
         val current = bins[band]
-        val response = if (target > current) 0.58f else (1f - smoothingFactor).coerceIn(0.10f, 0.38f)
+        val response = if (target > current) 0.72f else (1f - smoothingFactor).coerceIn(0.12f, 0.32f)
         bins[band] = current + (target - current) * response
       }
     }
