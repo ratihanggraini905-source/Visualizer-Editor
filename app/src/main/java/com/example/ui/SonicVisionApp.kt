@@ -131,12 +131,29 @@ fun SonicVisionApp() {
     }
   }
 
-  val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-    if (uri != null) audioEngine.startLocalAudio(uri, "File Audio")
-  }
+  var pendingAudioUri by remember { mutableStateOf<Uri?>(null) }
 
   val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    if (granted) audioEngine.toggleMicrophone()
+    val pending = pendingAudioUri
+    pendingAudioUri = null
+    if (pending != null) {
+      // Android playback Visualizer requires RECORD_AUDIO permission even though
+      // the app analyzes the imported player's audio session, not microphone input.
+      audioEngine.startLocalAudio(pending, "File Audio")
+    } else if (granted) {
+      audioEngine.toggleMicrophone()
+    }
+  }
+
+  val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) {
+      if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        audioEngine.startLocalAudio(uri, "File Audio")
+      } else {
+        pendingAudioUri = uri
+        microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+      }
+    }
   }
 
   // Full screen scrollable dashboard container
