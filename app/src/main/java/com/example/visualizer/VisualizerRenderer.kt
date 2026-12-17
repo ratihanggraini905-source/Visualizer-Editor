@@ -220,17 +220,25 @@ class VisualizerRenderer {
     val path = Path()
     val data = engine.bins
     val sliceW = w / (data.size - 1).coerceAtLeast(1)
-    for (i in data.indices) {
+    val points = data.indices.map { i ->
       val amplitude = data[i].coerceIn(0f, 1f) * sens
-      val y = h * 0.78f - amplitude * h * 0.62f
-      val x = i * sliceW
-      if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+      Offset(i * sliceW, h * 0.78f - amplitude * h * 0.62f)
+    }
+    if (points.isNotEmpty()) {
+      path.moveTo(points.first().x, points.first().y)
+      for (i in 1 until points.size) {
+        val previous = points[i - 1]
+        val current = points[i]
+        val midX = (previous.x + current.x) * 0.5f
+        val midY = (previous.y + current.y) * 0.5f
+        path.quadraticTo(previous.x, previous.y, midX, midY)
+      }
+      path.lineTo(points.last().x, points.last().y)
     }
     val smoothColor = sampleColor(colors, 0.8f).copy(alpha = opacity)
-    scope.drawPath(path, color = smoothColor.copy(alpha = opacity * 0.25f), style = Stroke(width = 8f))
-    scope.drawPath(path, color = smoothColor, style = Stroke(width = 3.5f))
+    scope.drawPath(path, color = smoothColor.copy(alpha = opacity * 0.22f), style = Stroke(width = 9f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    scope.drawPath(path, color = smoothColor, style = Stroke(width = 3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
   }
-
   private fun renderRings(scope: DrawScope, engine: AudioEngine, w: Float, h: Float, colors: List<Color>, sens: Float, glow: Float, opacity: Float) {
     val cx = w * 0.5f
     val cy = h * 0.5f
