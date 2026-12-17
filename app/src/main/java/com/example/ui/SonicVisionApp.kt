@@ -136,7 +136,7 @@ fun SonicVisionApp() {
   }
 
   val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    if (granted) audioEngine.startMicrophone()
+    if (granted) audioEngine.toggleMicrophone()
   }
 
   // Full screen scrollable dashboard container
@@ -288,7 +288,7 @@ fun SonicVisionApp() {
             OutlinedButton(
               onClick = {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                  audioEngine.startMicrophone()
+                  audioEngine.toggleMicrophone()
                 } else {
                   microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                 }
