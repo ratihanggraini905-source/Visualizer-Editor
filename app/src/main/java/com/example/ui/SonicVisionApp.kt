@@ -3,7 +3,8 @@ package com.example.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.widget.VideoView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -85,7 +86,6 @@ fun SonicVisionApp() {
   var selectedTextColor by remember { mutableStateOf(Color.White) }
 
   var videoUri by remember { mutableStateOf<Uri?>(null) }
-  var videoView by remember { mutableStateOf<VideoView?>(null) }
   var pendingAudioUri by remember { mutableStateOf<Uri?>(null) }
   var pendingVideoUri by remember { mutableStateOf<Uri?>(null) }
   var exportOpen by remember { mutableStateOf(false) }
@@ -203,17 +203,19 @@ fun SonicVisionApp() {
       ) {
         if (videoUri != null) {
           AndroidView(
-            factory = { ctx -> VideoView(ctx) },
-            update = { view ->
-              videoView = view
-              if (view.tag != videoUri) {
-                view.tag = videoUri
-                view.setOnPreparedListener { mp ->
-                  mp.isLooping = true
-                  mp.setVolume(0f, 0f)
-                  mp.start()
-                }
-                view.setVideoURI(videoUri)
+            factory = { ctx ->
+              SurfaceView(ctx).apply {
+                holder.addCallback(object : SurfaceHolder.Callback {
+                  override fun surfaceCreated(holder: SurfaceHolder) {
+                    audioEngine.setVideoSurface(holder)
+                  }
+                  override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                    audioEngine.setVideoSurface(holder)
+                  }
+                  override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    audioEngine.setVideoSurface(null)
+                  }
+                })
               }
             },
             modifier = Modifier.fillMaxSize()
@@ -272,9 +274,6 @@ fun SonicVisionApp() {
           IconButton(
             onClick = {
               audioEngine.togglePlayPause()
-              videoView?.let { view ->
-                if (audioEngine.isPlaying) view.start() else view.pause()
-              }
             },
             modifier = Modifier.size(40.dp).background(Brush.linearGradient(listOf(Color(0xFFD946EF), Color(0xFF06B6D4))), CircleShape)
           ) {
