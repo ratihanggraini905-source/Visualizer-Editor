@@ -123,10 +123,7 @@ fun SonicVisionApp() {
       .background(Color.Black)
   ) {
     Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .verticalScroll(rememberScrollState())
-        .padding(bottom = 32.dp),
+      modifier = Modifier.fillMaxSize(),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
@@ -207,6 +204,15 @@ fun SonicVisionApp() {
         }
       }
 
+      // Tools berada di area scroll terpisah; layar video di atas tidak ikut bergerak.
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .weight(1f)
+          .verticalScroll(rememberScrollState())
+          .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
       // 3. KONTROL PEMUTARAN VIDEO & AUDIO DI BAWAH VIDEO
       Surface(
         color = Color(0xCC181824),
@@ -361,6 +367,7 @@ fun SonicVisionApp() {
         }
       }
 
+      }
     }
 
     // EXPORT MODAL
