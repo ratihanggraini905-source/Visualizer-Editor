@@ -87,7 +87,7 @@ class VisualizerRenderer {
     val c = count.coerceAtMost(engine.bins.size)
     val slotW = w / c
     for (i in 0 until c) {
-      val val_ = (engine.bins[i] * sens).coerceIn(0.05f, 1f)
+      val val_ = (engine.bins[i] * sens).coerceIn(0f, 1f)
       val barH = max(6f, val_ * h * 0.7f)
       val x = i * slotW
       val y = h - barH - 10f
@@ -101,7 +101,7 @@ class VisualizerRenderer {
     val slotW = w / count
     val barW = slotW * 0.65f
     for (i in 0 until count) {
-      val val_ = (engine.bins[i] * sens).coerceIn(0.05f, 1f)
+      val val_ = (engine.bins[i] * sens).coerceIn(0f, 1f)
       val barH = max(8f, val_ * h * 0.65f)
       val x = i * slotW + (slotW - barW) * 0.5f
       val y = h * 0.85f - barH
@@ -118,7 +118,7 @@ class VisualizerRenderer {
     val c = count.coerceAtMost(engine.bins.size)
     for (i in 0 until c) {
       val angle = (i.toFloat() / c) * PI.toFloat() * 2f
-      val val_ = (engine.bins[i] * sens).coerceIn(0.05f, 1f)
+      val val_ = (engine.bins[i] * sens).coerceIn(0f, 1f)
       val len = val_ * (min(w, h) * 0.25f)
       val col = sampleColor(colors, i.toFloat() / c).copy(alpha = opacity)
       val x1 = cx + cos(angle) * r
@@ -165,7 +165,7 @@ class VisualizerRenderer {
     val count = 40
     val slotW = w / count
     for (i in 0 until count) {
-      val val_ = (engine.bins[i % engine.bins.size] * sens).coerceIn(0.05f, 1f)
+      val val_ = (engine.bins[i % engine.bins.size] * sens).coerceIn(0f, 1f)
       val x = i * slotW + slotW * 0.5f
       val y = h - (val_ * (h * 0.7f)) - 30f
       val radius = max(3f, val_ * 10f)
@@ -179,7 +179,7 @@ class VisualizerRenderer {
     val slotW = w / count
     val barW = slotW * 0.6f
     for (i in 0 until count) {
-      val val_ = (engine.bins[i] * sens).coerceIn(0.05f, 1f)
+      val val_ = (engine.bins[i] * sens).coerceIn(0f, 1f)
       val barH = max(10f, val_ * h * 0.7f)
       val x = i * slotW + (slotW - barW) * 0.5f
       val y = h - barH - 20f
@@ -194,7 +194,7 @@ class VisualizerRenderer {
     val slotW = w / c
     val barW = slotW * 0.7f
     for (i in 0 until c) {
-      val val_ = (engine.bins[i] * sens).coerceIn(0.05f, 1f)
+      val val_ = (engine.bins[i] * sens).coerceIn(0f, 1f)
       val barH = max(4f, val_ * h * 0.35f)
       val x = i * slotW
       val col = sampleColor(colors, i.toFloat() / c).copy(alpha = opacity)
@@ -208,7 +208,7 @@ class VisualizerRenderer {
     val data = engine.bins
     val sliceW = w / data.size
     for (i in data.indices) {
-      val val_ = (data[i] * sens).coerceIn(0.05f, 1f)
+      val val_ = (data[i] * sens).coerceIn(0f, 1f)
       val y = h - (val_ * (h * 0.7f)) - 20f
       val x = i * sliceW
       if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
@@ -245,7 +245,7 @@ class VisualizerRenderer {
     val maxR = min(w, h) * 0.4f
     for (r in 1..5) {
       val radius = (r / 5f) * maxR
-      val val_ = (engine.bins[(r * 10).coerceAtMost(engine.bins.size - 1)] * sens).coerceIn(0.05f, 1f)
+      val val_ = (engine.bins[(r * 10).coerceAtMost(engine.bins.size - 1)] * sens).coerceIn(0f, 1f)
       val col = sampleColor(colors, r / 5f).copy(alpha = opacity)
       scope.drawCircle(color = col, radius = radius + val_ * 20f, center = Offset(cx, cy), style = Stroke(width = 2f + val_ * 6f))
     }
