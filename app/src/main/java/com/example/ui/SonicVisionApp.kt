@@ -1,7 +1,5 @@
 package com.example.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -10,7 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import com.example.audio.AudioEngine
 import com.example.visualizer.VisualizerRenderer
 import kotlinx.coroutines.delay
@@ -86,6 +83,7 @@ fun SonicVisionApp() {
   var frameTick by remember { mutableStateOf(0) }
   var visualizerOffsetX by remember { mutableStateOf(0f) }
   var visualizerOffsetY by remember { mutableStateOf(0f) }
+  var visualizerScale by remember { mutableStateOf(1f) }
 
   var textLayers = remember { mutableStateListOf<TextLayer>() }
   var newTextContent by remember { mutableStateOf("") }
@@ -93,8 +91,6 @@ fun SonicVisionApp() {
 
   var videoUri by remember { mutableStateOf<Uri?>(null) }
   var photoUri by remember { mutableStateOf<Uri?>(null) }
-  var pendingAudioUri by remember { mutableStateOf<Uri?>(null) }
-  var pendingVideoUri by remember { mutableStateOf<Uri?>(null) }
   var exportOpen by remember { mutableStateOf(false) }
   var exportProgress by remember { mutableStateOf(0) }
   var isExporting by remember { mutableStateOf(false) }
@@ -117,37 +113,11 @@ fun SonicVisionApp() {
     onDispose { audioEngine.release() }
   }
 
-  val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    if (granted) {
-      val queuedVideo = pendingVideoUri
-      val queuedAudio = pendingAudioUri
-      pendingVideoUri = null
-      pendingAudioUri = null
-      when {
-        queuedVideo != null -> {
-          photoUri = null
-          videoUri = queuedVideo
-          audioEngine.startLocalVideo(queuedVideo, "Video 16:9")
-        }
-        queuedAudio != null -> audioEngine.startLocalAudio(queuedAudio, "File Audio")
-        else -> audioEngine.startMicrophone()
-      }
-    } else {
-      pendingVideoUri = null
-      pendingAudioUri = null
-    }
-  }
-
   val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
-      if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-        photoUri = null
-        videoUri = uri
-        audioEngine.startLocalVideo(uri, "Video 16:9")
-      } else {
-        pendingVideoUri = uri
-        micPermission.launch(Manifest.permission.RECORD_AUDIO)
-      }
+      photoUri = null
+      videoUri = uri
+      audioEngine.startLocalVideo(uri, "Video 16:9")
     }
   }
 
@@ -160,14 +130,7 @@ fun SonicVisionApp() {
   }
 
   val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-    if (uri != null) {
-      if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-        audioEngine.startLocalAudio(uri, "File Audio")
-      } else {
-        pendingAudioUri = uri
-        micPermission.launch(Manifest.permission.RECORD_AUDIO)
-      }
-    }
+    if (uri != null) audioEngine.startLocalAudio(uri, "File Audio")
   }
 
   // Full screen scrollable dashboard container
@@ -244,19 +207,8 @@ fun SonicVisionApp() {
             modifier = Modifier.fillMaxSize()
           )
         } else {
-          Box(
-            modifier = Modifier.fillMaxSize().background(Color(0xFF0A0A0F)),
-            contentAlignment = Alignment.Center
-          ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Text("Belum ada media", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("Video", fontSize = 10.sp) }
-                OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }) { Text("Foto", fontSize = 10.sp) }
-                OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) { Text("Audio", fontSize = 10.sp) }
-              }
-            }
-          }
+          // Preview sengaja kosong/gelap sebelum pengguna memilih media.
+          Box(modifier = Modifier.fillMaxSize().background(Color.Black))
         }
 
         // Overlay Transparent Visualizer
@@ -266,14 +218,16 @@ fun SonicVisionApp() {
             .graphicsLayer {
               translationX = visualizerOffsetX
               translationY = visualizerOffsetY
+              scaleX = visualizerScale
+              scaleY = visualizerScale
             }
             .pointerInput(Unit) {
-              detectDragGestures { change, dragAmount ->
-                change.consume()
-                val maxX = size.width * 0.85f
-                val maxY = size.height * 0.85f
-                visualizerOffsetX = (visualizerOffsetX + dragAmount.x).coerceIn(-maxX, maxX)
-                visualizerOffsetY = (visualizerOffsetY + dragAmount.y).coerceIn(-maxY, maxY)
+              detectTransformGestures { _, pan, zoom, _ ->
+                visualizerScale = (visualizerScale * zoom).coerceIn(0.35f, 3.0f)
+                val maxX = size.width * 0.95f
+                val maxY = size.height * 0.95f
+                visualizerOffsetX = (visualizerOffsetX + pan.x).coerceIn(-maxX, maxX)
+                visualizerOffsetY = (visualizerOffsetY + pan.y).coerceIn(-maxY, maxY)
               }
             }
         ) {
@@ -323,11 +277,6 @@ fun SonicVisionApp() {
             OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Video", fontSize = 10.sp) }
             OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Foto", fontSize = 10.sp) }
             OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Audio", fontSize = 10.sp) }
-            OutlinedButton(onClick = {
-              val perm = Manifest.permission.RECORD_AUDIO
-              if (ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED) audioEngine.startMicrophone()
-              else micPermission.launch(perm)
-            }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Mic", fontSize = 10.sp) }
           }
         }
       }
