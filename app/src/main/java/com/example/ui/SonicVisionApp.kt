@@ -126,8 +126,7 @@ fun SonicVisionApp() {
 
   val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
-      audioEngine.stopAll()
-      videoUri = null
+      // Keep any already imported video/audio players alive.
       photoUri = uri
     }
   }
@@ -188,7 +187,13 @@ fun SonicVisionApp() {
           .aspectRatio(16f / 9f)
           .background(Color.DarkGray)
       ) {
-        if (videoUri != null) {
+        if (photoUri != null) {
+          AndroidView(
+            factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageURI(photoUri) } },
+            update = { it.setImageURI(photoUri) },
+            modifier = Modifier.fillMaxSize()
+          )
+        } else if (videoUri != null) {
           AndroidView(
             factory = { ctx ->
               SurfaceView(ctx).apply {
@@ -207,19 +212,13 @@ fun SonicVisionApp() {
             },
             modifier = Modifier.fillMaxSize()
           )
-        } else if (photoUri != null) {
-          AndroidView(
-            factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageURI(photoUri) } },
-            update = { it.setImageURI(photoUri) },
-            modifier = Modifier.fillMaxSize()
-          )
         } else {
           // Preview sengaja kosong/gelap sebelum pengguna memilih media.
           Box(modifier = Modifier.fillMaxSize().background(Color.Black))
         }
 
         // Tampilkan overlay hanya setelah media/audio dipilih.
-        if (videoUri != null || photoUri != null || audioEngine.isPlaying) {
+        if (videoUri != null || photoUri != null || (audioEngine.hasImportedAudio && audioEngine.isPlaying)) {
           Canvas(
             modifier = Modifier
               .fillMaxSize()
@@ -270,7 +269,7 @@ fun SonicVisionApp() {
         shape = RoundedCornerShape(16.dp)
       ) {
         Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconButton(onClick = { if (!audioEngine.isPlaying) audioEngine.togglePlayPause() }, modifier = Modifier.size(38.dp).background(Brush.linearGradient(listOf(Color(0xFFD946EF), Color(0xFF06B6D4))), CircleShape)) {
               Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Color.White)
             }
