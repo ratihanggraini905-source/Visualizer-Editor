@@ -286,7 +286,10 @@ class AudioEngine(private val context: Context) {
         }
         val average = sum / (high - low).coerceAtLeast(1)
         val target = (sqrt(average) * 4.5f + peak * 0.35f).times(gain).coerceIn(0f, 1f)
-        bins[band] = bins[band] * smoothingFactor + target * (1f - smoothingFactor)
+        val current = bins[band]
+        // Fast attack follows transients; controlled release avoids jitter.
+        val response = if (target > current) 0.38f else (1f - smoothingFactor).coerceIn(0.08f, 0.42f)
+        bins[band] = current + (target - current) * response
       }
     }
   }
