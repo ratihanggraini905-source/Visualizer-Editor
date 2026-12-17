@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -81,6 +83,8 @@ fun SonicVisionApp() {
   var glow by remember { mutableStateOf(1.0f) }
   var opacity by remember { mutableStateOf(1.0f) }
   var frameTick by remember { mutableStateOf(0) }
+  var visualizerOffsetX by remember { mutableStateOf(0f) }
+  var visualizerOffsetY by remember { mutableStateOf(0f) }
 
   var textLayers = remember { mutableStateListOf<TextLayer>() }
   var newTextContent by remember { mutableStateOf("") }
@@ -255,7 +259,23 @@ fun SonicVisionApp() {
         }
 
         // Overlay Transparent Visualizer
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+          modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+              translationX = visualizerOffsetX
+              translationY = visualizerOffsetY
+            }
+            .pointerInput(Unit) {
+              detectDragGestures { change, dragAmount ->
+                change.consume()
+                val maxX = size.width * 0.85f
+                val maxY = size.height * 0.85f
+                visualizerOffsetX = (visualizerOffsetX + dragAmount.x).coerceIn(-maxX, maxX)
+                visualizerOffsetY = (visualizerOffsetY + dragAmount.y).coerceIn(-maxY, maxY)
+              }
+            }
+        ) {
           val animationFrame = frameTick
           renderer.render(
             scope = this,
