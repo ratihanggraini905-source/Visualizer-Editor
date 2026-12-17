@@ -53,6 +53,13 @@ class VisualizerRenderer {
     }
   }
 
+  private fun bandValue(engine: AudioEngine, index: Int, count: Int): Float {
+    val last = engine.bins.lastIndex
+    if (last <= 0 || count <= 1) return engine.bins[0]
+    val sourceIndex = (index.toFloat() / (count - 1) * last).roundToInt().coerceIn(0, last)
+    return engine.bins[sourceIndex]
+  }
+
   private fun sampleColor(colors: List<Color>, t: Float): Color {
     val clamped = t.coerceIn(0f, 1f)
     val idx = clamped * (colors.size - 1)
@@ -74,7 +81,7 @@ class VisualizerRenderer {
     val slotW = w / c
     val barW = slotW * 0.75f
     for (i in 0 until c) {
-      val val_ = (engine.bins[i] * sens).coerceIn(0f, 1f)
+      val val_ = (bandValue(engine, i, c) * sens).coerceIn(0f, 1f)
       val barH = val_ * h * 0.75f
       val x = i * slotW + (slotW - barW) * 0.5f
       val y = h - barH - 20f
@@ -107,7 +114,7 @@ class VisualizerRenderer {
       val y = h * 0.85f - barH
       val col = sampleColor(colors, i.toFloat() / count).copy(alpha = opacity)
       scope.drawRect(color = col, topLeft = Offset(x, y), size = Size(barW, barH))
-      scope.drawRect(color = Color.White.copy(alpha = opacity), topLeft = Offset(x, y), size = Size(barW, 3f))
+      if (barH > 0.8f) scope.drawRect(color = Color.White.copy(alpha = opacity), topLeft = Offset(x, y), size = Size(barW, 3f))
     }
   }
 
@@ -165,7 +172,7 @@ class VisualizerRenderer {
     val count = 40
     val slotW = w / count
     for (i in 0 until count) {
-      val val_ = (engine.bins[i % engine.bins.size] * sens).coerceIn(0f, 1f)
+      val val_ = (bandValue(engine, i, count) * sens).coerceIn(0f, 1f)
       val x = i * slotW + slotW * 0.5f
       val y = h - (val_ * (h * 0.7f)) - 30f
       val radius = val_ * 10f
@@ -246,7 +253,7 @@ class VisualizerRenderer {
     val maxR = min(w, h) * 0.4f
     for (r in 1..5) {
       val radius = (r / 5f) * maxR
-      val val_ = (engine.bins[(r * 10).coerceAtMost(engine.bins.size - 1)] * sens).coerceIn(0f, 1f)
+      val val_ = (bandValue(engine, r - 1, 5) * sens).coerceIn(0f, 1f)
       val col = sampleColor(colors, r / 5f).copy(alpha = opacity)
       scope.drawCircle(color = col, radius = radius + val_ * 20f, center = Offset(cx, cy), style = Stroke(width = 2f + val_ * 6f))
     }
