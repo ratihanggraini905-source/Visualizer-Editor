@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.widget.ImageView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -86,6 +87,7 @@ fun SonicVisionApp() {
   var selectedTextColor by remember { mutableStateOf(Color.White) }
 
   var videoUri by remember { mutableStateOf<Uri?>(null) }
+  var photoUri by remember { mutableStateOf<Uri?>(null) }
   var pendingAudioUri by remember { mutableStateOf<Uri?>(null) }
   var pendingVideoUri by remember { mutableStateOf<Uri?>(null) }
   var exportOpen by remember { mutableStateOf(false) }
@@ -118,6 +120,7 @@ fun SonicVisionApp() {
       pendingAudioUri = null
       when {
         queuedVideo != null -> {
+          photoUri = null
           videoUri = queuedVideo
           audioEngine.startLocalVideo(queuedVideo, "Video 16:9")
         }
@@ -133,12 +136,21 @@ fun SonicVisionApp() {
   val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
       if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        photoUri = null
         videoUri = uri
         audioEngine.startLocalVideo(uri, "Video 16:9")
       } else {
         pendingVideoUri = uri
         micPermission.launch(Manifest.permission.RECORD_AUDIO)
       }
+    }
+  }
+
+  val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) {
+      audioEngine.stopAll()
+      videoUri = null
+      photoUri = uri
     }
   }
 
@@ -161,7 +173,7 @@ fun SonicVisionApp() {
   ) {
     Column(
       modifier = Modifier.fillMaxSize(),
-      verticalArrangement = Arrangement.spacedBy(12.dp)
+      verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
 
       // 1. HEADER
@@ -220,16 +232,23 @@ fun SonicVisionApp() {
             },
             modifier = Modifier.fillMaxSize()
           )
+        } else if (photoUri != null) {
+          AndroidView(
+            factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageURI(photoUri) } },
+            update = { it.setImageURI(photoUri) },
+            modifier = Modifier.fillMaxSize()
+          )
         } else {
           Box(
             modifier = Modifier.fillMaxSize().background(Color(0xFF0A0A0F)),
             contentAlignment = Alignment.Center
           ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              Text("Belum ada video 16:9", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("Pilih Video", fontSize = 11.sp) }
-                OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) { Text("Pilih Audio", fontSize = 11.sp) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text("Belum ada media", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("Video", fontSize = 10.sp) }
+                OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }) { Text("Foto", fontSize = 10.sp) }
+                OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) { Text("Audio", fontSize = 10.sp) }
               }
             }
           }
@@ -271,18 +290,22 @@ fun SonicVisionApp() {
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween
         ) {
-          IconButton(
-            onClick = {
-              audioEngine.togglePlayPause()
-            },
-            modifier = Modifier.size(40.dp).background(Brush.linearGradient(listOf(Color(0xFFD946EF), Color(0xFF06B6D4))), CircleShape)
-          ) {
-            Icon(if (audioEngine.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, tint = Color.White)
+          Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { if (!audioEngine.isPlaying) audioEngine.togglePlayPause() }, modifier = Modifier.size(36.dp).background(Brush.linearGradient(listOf(Color(0xFFD946EF), Color(0xFF06B6D4))), CircleShape)) {
+              Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Color.White)
+            }
+            IconButton(onClick = { if (audioEngine.isPlaying) audioEngine.togglePlayPause() }, modifier = Modifier.size(36.dp)) {
+              Icon(Icons.Default.Pause, contentDescription = "Pause", tint = Color.White)
+            }
+            IconButton(onClick = { audioEngine.stopPlayback() }, modifier = Modifier.size(36.dp)) {
+              Icon(Icons.Default.Stop, contentDescription = "Stop", tint = Color.White)
+            }
           }
-          Text(audioEngine.trackTitle, color = Color.White, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+          Text(audioEngine.trackTitle, color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = 6.dp))
 
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) }, modifier = Modifier.height(32.dp)) { Text("Video", fontSize = 10.sp) }
+            OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }, modifier = Modifier.height(32.dp)) { Text("Foto", fontSize = 10.sp) }
             OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.height(32.dp)) { Text("Audio", fontSize = 10.sp) }
             OutlinedButton(onClick = {
               val perm = Manifest.permission.RECORD_AUDIO
@@ -386,7 +409,7 @@ fun SonicVisionApp() {
       // 6. SELURUH TOOL VISUALIZER DI BAWAH PANEL TERSEBUT
       Surface(
         color = Color(0xCC181824),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(16.dp)
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
