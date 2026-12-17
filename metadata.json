@@ -1,0 +1,7 @@
+{
+  "name": "SonicVision",
+  "description": "Studio Audio Visualizer with 8 immersive neon & 3D visual styles",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

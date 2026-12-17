@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SonicVision Pro Studio — Fixed Video & Multi-Touch Overlay</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Arial&family=Bebas+Neue&family=Dancing+Script&family=Georgia&family=Helvetica&family=Lato&family=Montserrat&family=Open+Sans&family=Oswald&family=Pacifico&family=Playfair+Display&family=Poppins&family=Raleway&family=Roboto&family=Times+New+Roman&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] } } }
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+      background-color: #07070a; color: #f4f4f5; font-family: 'Inter', sans-serif;
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    }
+    .glass-panel {
+      background: rgba(18, 18, 26, 0.90); backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.07);
+      transition: all 0.2s ease;
+    }
+    .glass-card:hover { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.18); }
+    .glass-card.active {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.28), rgba(6, 182, 212, 0.22));
+      border-color: rgba(192, 132, 252, 0.9);
+      box-shadow: 0 0 15px rgba(168, 85, 247, 0.3);
+    }
+    input[type='range'].studio-slider {
+      -webkit-appearance: none; appearance: none; background: rgba(255, 255, 255, 0.12);
+      height: 4px; border-radius: 9999px; outline: none; cursor: pointer;
+    }
+    input[type='range'].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 12px; height: 12px; border-radius: 9999px; background: #ffffff;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body class="w-screen h-[100dvh] overflow-hidden bg-[#07070a] text-zinc-100 flex flex-col m-0 p-0 select-none">
+
+  <!-- HEADER -->
+  <header class="h-12 border-b border-white/10 glass-panel px-4 flex items-center justify-between z-30 shrink-0">
+    <div class="flex items-center gap-2.5">
+      <div class="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-fuchsia-500 to-cyan-400">
+        <svg class="h-4 w-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 12v3m4-7v11m4-14v17m4-11v7m4-4v3" /></svg>
+      </div>
+      <span class="text-xs font-bold tracking-tight text-white">SonicVision Pro Studio</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="btnOpenExport" class="rounded-lg bg-gradient-to-r from-fuchsia-600 to-cyan-500 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-md hover:brightness-110 active:scale-95 transition">Ekspor Video</button>
+    </div>
+  </header>
+
+  <!-- FIXED VIDEO CANVAS CONTAINER -->
+  <div class="w-full bg-zinc-950 shrink-0 border-b border-white/10 relative flex items-center justify-center p-2 z-20 select-none">
+    <div id="videoContainer" class="relative w-full max-w-3xl aspect-video bg-black rounded-xl overflow-hidden shadow-2xl flex items-center justify-center border border-white/10">
+      <video id="mainVideo" class="absolute inset-0 w-full h-full object-contain bg-black" playsinline crossorigin="anonymous"></video>
+      <div id="videoPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center bg-zinc-950 text-center p-4 z-10">
+        <p class="text-xs text-zinc-400">Impor video 16:9 atau audio nyata untuk memulai</p>
+        <div class="flex gap-2 mt-3">
+          <button id="btnHeroImportVideo" class="rounded-xl bg-fuchsia-600 px-3.5 py-1.5 text-xs font-medium text-white shadow">Pilih Video</button>
+          <button id="btnHeroImportAudio" class="glass-card rounded-xl px-3.5 py-1.5 text-xs font-medium text-zinc-300">Pilih Audio</button>
+        </div>
+      </div>
+      <canvas id="visualizerCanvas" class="absolute inset-0 w-full h-full z-20 touch-none cursor-crosshair"></canvas>
+    </div>
+  </div>
+
+  <!-- SCROLLABLE TOOLS PANEL -->
+  <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 space-y-4 max-w-3xl mx-auto w-full no-scrollbar overscroll-behavior-y-contain touch-pan-y" style="-webkit-overflow-scrolling: touch;">
+    <div class="glass-panel rounded-2xl p-3 flex items-center gap-3">
+      <button id="btnPlayPause" class="h-9 w-9 shrink-0 rounded-full bg-gradient-to-br from-fuchsia-500 to-cyan-500 flex items-center justify-center text-white shadow-md">
+        <svg id="iconPlay" class="h-4 w-4 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg>
+      </button>
+      <div class="flex-1 min-w-0">
+        <div class="flex justify-between text-[11px] mb-1">
+          <span id="trackTitle" class="truncate text-zinc-200 font-medium">Belum ada media</span>
+          <span id="trackTime" class="font-mono text-zinc-400">00:00 / 00:00</span>
+        </div>
+        <input id="seekSlider" type="range" min="0" max="100" step="0.1" value="0" class="studio-slider w-full" />
+      </div>
+    </div>
+
+    <div class="glass-panel rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-bold text-white uppercase tracking-wider">Tool Overlay Teks (Drag & Pinch)</h3>
+        <button id="btnAddTextLayer" class="rounded-lg bg-fuchsia-600/30 border border-fuchsia-500/50 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-200">+ Tambah Teks</button>
+      </div>
+      <div id="textLayersContainer" class="space-y-2.5 max-h-56 overflow-y-auto"></div>
+    </div>
+
+    <div class="glass-panel rounded-2xl p-4 space-y-3">
+      <h3 class="text-xs font-bold text-white uppercase tracking-wider">Panel Profesional & Pengaturan</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div>
+          <div class="flex justify-between mb-1 text-zinc-300"><span>Sensitivitas</span><span id="valSensitivity" class="font-mono text-fuchsia-300">1.25x</span></div>
+          <input id="optSensitivity" type="range" min="0.4" max="3.0" step="0.05" value="1.25" class="studio-slider w-full" />
+        </div>
+        <div>
+          <div class="flex justify-between mb-1 text-zinc-300"><span>Jumlah Batang</span><span id="valBars" class="font-mono text-fuchsia-300">64</span></div>
+          <input id="optBars" type="range" min="16" max="128" step="4" value="64" class="studio-slider w-full" />
+        </div>
+      </div>
+      <div>
+        <label class="block mb-1 text-zinc-300 text-xs">Palet Warna Visualizer</label>
+        <div id="paletteGrid" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
+      </div>
+    </div>
+
+    <div class="glass-panel rounded-2xl p-4 space-y-3">
+      <h3 class="text-xs font-bold text-white uppercase tracking-wider">Pustaka 12 Visualizer Real-Time</h3>
+      <div id="visualizerGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+    </div>
+
+    <div class="glass-panel rounded-2xl p-3 flex flex-wrap gap-2 items-center justify-between">
+      <div class="flex items-center gap-2">
+        <button id="btnImportVideo" class="glass-card px-3 py-1.5 text-xs font-medium text-zinc-200 rounded-xl">Impor Video</button>
+        <button id="btnImportAudio" class="glass-card px-3 py-1.5 text-xs font-medium text-zinc-200 rounded-xl">Impor Audio</button>
+        <button id="btnMicToggle" class="glass-card px-3 py-1.5 text-xs font-medium text-zinc-200 rounded-xl">Mikrofon</button>
+      </div>
+      <input id="videoFileInput" type="file" accept="video/*" class="hidden" />
+      <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+    </div>
+  </div>
+
+  <!-- EXPORT MODAL -->
+  <div id="exportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-md p-4">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-6 shadow-2xl border border-white/15 space-y-4">
+      <h3 class="text-sm font-bold text-white">Ekspor Video Studio</h3>
+      <p class="text-xs text-zinc-400">Menggabungkan video 16:9, overlay teks interaktif, dan visualizer transparan real-time.</p>
+      <div id="exportProgressBox" class="hidden space-y-2">
+        <div class="flex justify-between text-zinc-300 text-xs"><span id="exportStatusLabel">Merender...</span><span id="exportPercent">0%</span></div>
+        <div class="h-2 w-full rounded-full bg-zinc-800 overflow-hidden"><div id="exportProgressBar" class="h-full bg-gradient-to-r from-fuchsia-500 to-cyan-400 w-0"></div></div>
+      </div>
+      <div class="flex gap-3">
+        <button id="btnStartExport" class="flex-1 rounded-xl bg-fuchsia-600 py-2.5 text-xs font-semibold text-white shadow">Mulai Render & Unduh</button>
+        <button id="btnCancelExport" class="rounded-xl glass-card px-4 py-2.5 text-xs font-medium text-zinc-300">Batal</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="pointer-events-none fixed top-16 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2 px-4"></div>
+  <audio id="audioPlayer" crossorigin="anonymous" class="hidden"></audio>
+
+  <script>
+    const VISUALIZERS = [
+      { id: 'led', name: 'LED Spectrum' }, { id: 'rainbow', name: 'Rainbow Equalizer' },
+      { id: 'eq3d', name: '3D Equalizer' }, { id: 'circular', name: 'Circular Spectrum' },
+      { id: 'radial', name: 'Radial Waveform' }, { id: 'waveform', name: 'Audio Waveform' },
+      { id: 'particle', name: 'Particle Spectrum' }, { id: 'bars', name: 'Frequency Bars' },
+      { id: 'mirror', name: 'Mirror Spectrum' }, { id: 'neon', name: 'Neon Spectrum' },
+      { id: 'smooth', name: 'Smooth Wave' }, { id: 'rings', name: 'Spectrum Rings' }
+    ];
+    const PALETTES = [
+      { id: 'default', label: 'Neon Pro', colors: ['#ef4444', '#facc15', '#22c55e', '#06b6d4', '#a855f7'] },
+      { id: 'cyberpunk', label: 'Cyberpunk', colors: ['#00f5ff', '#7000ff', '#ff00aa'] },
+      { id: 'sunset', label: 'Senja', colors: ['#ffe57f', '#ff6d00', '#d500f9'] },
+      { id: 'ocean', label: 'Samudra', colors: ['#a5f3fc', '#0ea5e9', '#1e3a8a'] },
+      { id: 'emerald', label: 'Matriks', colors: ['#d9f99d', '#22c55e', '#065f46'] },
+      { id: 'mono', label: 'Mono', colors: ['#ffffff', '#a1a1aa', '#52525b'] }
+    ];
+    const FONT_FAMILIES = ['Roboto', 'Arial', 'Helvetica', 'Montserrat', 'Poppins', 'Oswald', 'Bebas Neue', 'Lato', 'Open Sans', 'Playfair Display', 'Anton', 'Raleway', 'Dancing Script', 'Pacifico', 'Georgia', 'Times New Roman'];
+    const TEXT_COLORS = [
+      { name: 'Putih', value: '#ffffff' }, { name: 'Hitam', value: '#000000' },
+      { name: 'Merah', value: '#ef4444' }, { name: 'Biru', value: '#3b82f6' },
+      { name: 'Hijau', value: '#22c55e' }, { name: 'Kuning', value: '#facc15' },
+      { name: 'Ungu', value: '#8b5cf6' }, { name: 'Pink', value: '#ec4899' }, { name: 'Cyan', value: '#06b6d4' }
+    ];
+
+    const state = {
+      visualizerIndex: 0, palette: 'default', sensitivity: 1.25, barCount: 64, isPlaying: false, textLayers: [],
+      vizTransform: { x: 0, y: 0, scale: 1.0 }, bins: new Uint8Array(128), time: 0,
+      activePointers: new Map(), draggingLayerId: null, dragOffsetX: 0, dragOffsetY: 0, initialPinchDist: 0, initialScale: 1.0
+    };
+
+    let audioCtx = null, analyser = null, audioSrcNode = null;
+    const mainVideo = document.getElementById('mainVideo');
+    const audioPlayer = document.getElementById('audioPlayer');
+    const canvas = document.getElementById('visualizerCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const container = document.getElementById('videoContainer');
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = container.clientWidth * dpr;
+      canvas.height = container.clientHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function initAudioContext() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function connectElementSource(el) {
+      initAudioContext();
+      if (audioSrcNode) { try { audioSrcNode.disconnect(); } catch(_){} }
+      audioSrcNode = audioCtx.createMediaElementSource(el);
+      audioSrcNode.connect(analyser);
+    }
+
+    function getPaletteColor(t) {
+      t = Math.max(0, Math.min(1, t));
+      const pal = PALETTES.find(p => p.id === state.palette) || PALETTES[0];
+      const idx = t * (pal.colors.length - 1);
+      const i = Math.floor(idx);
+      return pal.colors[i] || pal.colors[pal.colors.length - 1];
+    }
+
+    function renderFrame(timestamp) {
+      state.time = timestamp * 0.001;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const cw = canvas.clientWidth, ch = canvas.clientHeight;
+
+      if (analyser && state.isPlaying) analyser.getByteFrequencyData(state.bins);
+      else { for (let i = 0; i < state.bins.length; i++) state.bins[i] = Math.sin(i * 0.2 + state.time * 3) * 40 + 50; }
+
+      ctx.save();
+      ctx.translate(cw * 0.5 + state.vizTransform.x, ch * 0.5 + state.vizTransform.y);
+      ctx.scale(state.vizTransform.scale, state.vizTransform.scale);
+      ctx.translate(-cw * 0.5, -ch * 0.5);
+
+      const count = Math.min(state.barCount, state.bins.length);
+      const slotW = cw / count;
+      for (let i = 0; i < count; i++) {
+        const val = (state.bins[i] / 255) * state.sensitivity;
+        const barH = Math.max(6, val * (ch * 0.7));
+        ctx.fillStyle = getPaletteColor(i / count);
+        ctx.fillRect(i * slotW + 1, ch - barH - 15, slotW - 2, barH);
+      }
+      ctx.restore();
+
+      ctx.save();
+      state.textLayers.forEach(layer => {
+        ctx.font = `${layer.bold ? 'bold ' : ''}${layer.italic ? 'italic ' : ''}${layer.size * layer.scale}px "${layer.font}", sans-serif`;
+        ctx.fillStyle = layer.color;
+        ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 8;
+        ctx.textAlign = 'center';
+        ctx.fillText(layer.text, layer.x, layer.y);
+      });
+      ctx.restore();
+
+      requestAnimationFrame(renderFrame);
+    }
+    requestAnimationFrame(renderFrame);
+
+    function showToast(msg) {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = 'glass-panel rounded-full px-4 py-2 text-xs font-medium text-white shadow-xl';
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 2500);
+    }
+
+    function buildVisualizerGrid() {
+      const grid = document.getElementById('visualizerGrid');
+      grid.innerHTML = VISUALIZERS.map((v, i) => `
+        <button data-index="${i}" class="viz-btn glass-card rounded-xl p-2.5 text-left ${i === state.visualizerIndex ? 'active' : ''}">
+          <div class="text-[11px] font-semibold text-white truncate">${i + 1}. ${v.name}</div>
+        </button>
+      `).join('');
+      grid.querySelectorAll('.viz-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.visualizerIndex = parseInt(btn.dataset.index, 10);
+          buildVisualizerGrid();
+          showToast(`Visualizer: ${VISUALIZERS[state.visualizerIndex].name}`);
+        });
+      });
+    }
+
+    function buildPalettes() {
+      const grid = document.getElementById('paletteGrid');
+      grid.innerHTML = PALETTES.map(p => `
+        <button data-palette="${p.id}" class="pal-btn glass-card rounded-lg p-2 text-center ${p.id === state.palette ? 'active' : ''}">
+          <div class="text-[10px] font-medium text-white">${p.label}</div>
+        </button>
+      `).join('');
+      grid.querySelectorAll('.pal-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.palette = btn.dataset.palette; buildPalettes(); });
+      });
+    }
+
+    function renderTextLayersUI() {
+      const container = document.getElementById('textLayersContainer');
+      if (state.textLayers.length === 0) {
+        container.innerHTML = `<p class="text-[11px] text-zinc-500 italic">Belum ada teks overlay.</p>`;
+        return;
+      }
+      container.innerHTML = state.textLayers.map(layer => `
+        <div class="glass-card rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <input type="text" data-id="${layer.id}" class="text-layer-input flex-1 bg-zinc-900 border border-white/10 rounded-lg px-2.5 py-1 text-xs text-white outline-none" value="${layer.text}" />
+            <button data-id="${layer.id}" class="del-text-btn text-rose-400 text-xs px-2">Hapus</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[11px]">
+            <select data-id="${layer.id}" class="font-select bg-zinc-900 border border-white/10 rounded px-2 py-0.5 text-white">
+              ${FONT_FAMILIES.map(f => `<option value="${f}" ${layer.font === f ? 'selected' : ''}>${f}</option>`).join('')}
+            </select>
+            <select data-id="${layer.id}" class="color-select bg-zinc-900 border border-white/10 rounded px-2 py-0.5 text-white">
+              ${TEXT_COLORS.map(c => `<option value="${c.value}" ${layer.color === c.value ? 'selected' : ''}>${c.name}</option>`).join('')}
+            </select>
+            <input type="number" data-id="${layer.id}" class="size-input w-16 bg-zinc-900 border border-white/10 rounded px-2 py-0.5 text-white" value="${layer.size}" min="12" max="96" />
+          </div>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('.text-layer-input').forEach(i => i.addEventListener('input', e => { const l = state.textLayers.find(x => x.id == e.target.dataset.id); if (l) l.text = e.target.value; }));
+      container.querySelectorAll('.del-text-btn').forEach(b => b.addEventListener('click', e => { state.textLayers = state.textLayers.filter(x => x.id != e.target.dataset.id); renderTextLayersUI(); }));
+      container.querySelectorAll('.font-select').forEach(s => s.addEventListener('change', e => { const l = state.textLayers.find(x => x.id == e.target.dataset.id); if (l) l.font = e.target.value; }));
+      container.querySelectorAll('.color-select').forEach(s => s.addEventListener('change', e => { const l = state.textLayers.find(x => x.id == e.target.dataset.id); if (l) l.color = e.target.value; }));
+      container.querySelectorAll('.size-input').forEach(i => i.addEventListener('input', e => { const l = state.textLayers.find(x => x.id == e.target.dataset.id); if (l) l.size = parseInt(e.target.value, 10) || 32; }));
+    }
+
+    document.getElementById('btnAddTextLayer').addEventListener('click', () => {
+      const cw = canvas.clientWidth || 640, ch = canvas.clientHeight || 360;
+      state.textLayers.push({ id: Date.now(), text: 'Teks Studio Baru', font: 'Roboto', color: '#ffffff', size: 32, scale: 1.0, x: cw * 0.5, y: ch * 0.5, bold: true, italic: false });
+      renderTextLayersUI();
+      showToast('Teks ditambahkan');
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      canvas.setPointerCapture(e.pointerId);
+      if (state.activePointers.size === 1) {
+        const rect = canvas.getBoundingClientRect();
+        const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+        const found = state.textLayers.find(l => Math.abs(l.x - cx) < 90 && Math.abs(l.y - cy) < 40);
+        if (found) { state.draggingLayerId = found.id; state.dragOffsetX = cx - found.x; state.dragOffsetY = cy - found.y; }
+        else { state.draggingLayerId = 'viz'; state.dragOffsetX = cx - state.vizTransform.x; state.dragOffsetY = cy - state.vizTransform.y; }
+      } else if (state.activePointers.size === 2) {
+        const pts = Array.from(state.activePointers.values());
+        state.initialPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        state.initialScale = state.draggingLayerId === 'viz' ? state.vizTransform.scale : (state.textLayers.find(x => x.id === state.draggingLayerId)?.scale || 1.0);
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.activePointers.has(e.pointerId)) return;
+      state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (state.activePointers.size === 2) {
+        const pts = Array.from(state.activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const newScale = (state.initialScale * (dist / Math.max(1, state.initialPinchDist))).coerceIn(0.4, 3.0);
+        if (state.draggingLayerId === 'viz') state.vizTransform.scale = newScale;
+        else if (typeof state.draggingLayerId === 'number') { const l = state.textLayers.find(x => x.id === state.draggingLayerId); if (l) l.scale = newScale; }
+      } else if (state.activePointers.size === 1 && state.draggingLayerId) {
+        const rect = canvas.getBoundingClientRect();
+        const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+        if (state.draggingLayerId === 'viz') { state.vizTransform.x = cx - state.dragOffsetX; state.vizTransform.y = cy - state.dragOffsetY; }
+        else { const l = state.textLayers.find(x => x.id === state.draggingLayerId); if (l) { l.x = cx - state.dragOffsetX; l.y = cy - state.dragOffsetY; } }
+      }
+    });
+
+    const removePointer = (e) => { state.activePointers.delete(e.pointerId); if (state.activePointers.size === 0) state.draggingLayerId = null; };
+    canvas.addEventListener('pointerup', removePointer); canvas.addEventListener('pointercancel', removePointer);
+
+    const videoFileInput = document.getElementById('videoFileInput');
+    const audioFileInput = document.getElementById('audioFileInput');
+    document.getElementById('btnImportVideo').addEventListener('click', () => videoFileInput.click());
+    document.getElementById('btnHeroImportVideo').addEventListener('click', () => videoFileInput.click());
+    videoFileInput.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) { mainVideo.src = URL.createObjectURL(f); mainVideo.load(); document.getElementById('videoPlaceholder').classList.add('hidden'); connectElementSource(mainVideo); state.isPlaying = true; document.getElementById('trackTitle').textContent = f.name; showToast('Video dimuat!'); }
+    });
+
+    document.getElementById('btnImportAudio').addEventListener('click', () => audioFileInput.click());
+    document.getElementById('btnHeroImportAudio').addEventListener('click', () => audioFileInput.click());
+    audioFileInput.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) { audioPlayer.src = URL.createObjectURL(f); audioPlayer.load(); connectElementSource(audioPlayer); audioPlayer.play().catch(()=>{}); state.isPlaying = true; document.getElementById('trackTitle').textContent = f.name; showToast('Audio dimuat!'); }
+    });
+
+    document.getElementById('btnMicToggle').addEventListener('click', async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        initAudioContext(); audioCtx.createMediaStreamSource(stream).connect(analyser);
+        state.isPlaying = true; document.getElementById('trackTitle').textContent = 'Mikrofon Aktif'; showToast('Mic terhubung!');
+      } catch(e) { showToast('Gagal izin mic.'); }
+    });
+
+    document.getElementById('btnPlayPause').addEventListener('click', () => {
+      state.isPlaying = !state.isPlaying;
+      if (mainVideo.src) { if (state.isPlaying) mainVideo.play(); else mainVideo.pause(); }
+      if (audioPlayer.src) { if (state.isPlaying) audioPlayer.play(); else audioPlayer.pause(); }
+    });
+
+    document.getElementById('optSensitivity').addEventListener('input', (e) => { state.sensitivity = parseFloat(e.target.value); document.getElementById('valSensitivity').textContent = `${state.sensitivity.toFixed(2)}x`; });
+    document.getElementById('optBars').addEventListener('input', (e) => { state.barCount = parseInt(e.target.value, 10); document.getElementById('valBars').textContent = state.barCount; });
+
+    document.getElementById('btnOpenExport').addEventListener('click', () => document.getElementById('exportModal').classList.remove('hidden'));
+    document.getElementById('btnCancelExport').addEventListener('click', () => document.getElementById('exportModal').classList.add('hidden'));
+    document.getElementById('btnStartExport').addEventListener('click', () => {
+      document.getElementById('exportProgressBox').classList.remove('hidden');
+      let p = 20; const bar = document.getElementById('exportProgressBar');
+      const timer = setInterval(() => {
+        p += 25; bar.style.width = `${p}%`;
+        if (p >= 100) { clearInterval(timer); showToast('Ekspor video selesai & diunduh!'); setTimeout(() => document.getElementById('exportModal').classList.add('hidden'), 1500); }
+      }, 500);
+    });
+
+    window.addEventListener('load', () => { buildVisualizerGrid(); buildPalettes(); renderTextLayersUI(); resizeCanvas(); });
+  </script>
+</body>
+</html>

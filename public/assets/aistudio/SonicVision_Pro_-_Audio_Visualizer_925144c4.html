@@ -1,0 +1,2488 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SonicVision Pro — Studio Audio Visualizer</title>
+  <!-- Tailwind CSS CDN untuk tata letak responsif & estetika modern -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Reset dan gaya dasar full-screen tanpa scroll */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000;
+      color: #f4f4f5;
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    /* Glassmorphism panel halus */
+    .glass-panel {
+      background: rgba(12, 12, 18, 0.72);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .glass-card:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .glass-card.active {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.24), rgba(56, 189, 248, 0.18));
+      border-color: rgba(192, 132, 252, 0.75);
+      box-shadow: 0 0 18px rgba(168, 85, 247, 0.28);
+    }
+
+    /* Custom slider stylish */
+    input[type='range'].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.14);
+      height: 5px;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type='range'].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #ffffff;
+      box-shadow: 0 0 10px rgba(192, 132, 252, 0.85);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type='range'].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.22);
+    }
+
+    input[type='range'].studio-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border: none;
+      border-radius: 9999px;
+      background: #ffffff;
+      box-shadow: 0 0 10px rgba(192, 132, 252, 0.85);
+      cursor: pointer;
+    }
+
+    /* Scrollbar ramping untuk strip mode di mobile/desktop */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Animasi transisi HUD auto-hide */
+    .hud-layer {
+      transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .hud-hidden-top {
+      opacity: 0;
+      transform: translateY(-18px);
+      pointer-events: none;
+    }
+    .hud-hidden-bottom {
+      opacity: 0;
+      transform: translateY(24px);
+      pointer-events: none;
+    }
+
+    /* Indikator titik rekaman berkedip */
+    @keyframes pulse-rec {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.82); }
+    }
+    .rec-dot {
+      animation: pulse-rec 1.1s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-black text-zinc-100">
+
+  <!-- Kanvas Utama Visualizer (Full Viewport) -->
+  <canvas id="visualizerCanvas" class="block w-full h-full touch-none cursor-default"></canvas>
+
+  <!-- Indikator Drop File Audio -->
+  <div id="dropOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md transition-opacity">
+    <div class="glass-panel rounded-3xl border-2 border-dashed border-fuchsia-400/70 px-10 py-12 text-center shadow-2xl mx-4">
+      <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-fuchsia-500/20 text-fuchsia-300">
+        <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+        </svg>
+      </div>
+      <h2 class="text-xl font-semibold text-white">Lepaskan File Audio di Sini</h2>
+      <p class="mt-2 text-sm text-zinc-400">Mendukung MP3, WAV, OGG, FLAC, dan M4A</p>
+    </div>
+  </div>
+
+  <!-- Toast Notifikasi (Pengganti alert) -->
+  <div id="toastContainer" class="pointer-events-none fixed top-20 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2 px-4"></div>
+
+  <!-- Hint Kamera 3D (muncul sesaat di mode Konsol 3D & Cakram 3D) -->
+  <div id="hint3D" class="pointer-events-none fixed top-20 right-4 z-30 hidden rounded-full glass-panel px-3.5 py-1.5 text-xs text-zinc-200 shadow-lg flex items-center gap-2">
+    <svg class="h-3.5 w-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5" />
+    </svg>
+    <span>Geser layar untuk memutar sudut 3D</span>
+  </div>
+
+  <!-- HEADER HUD (Auto-hide saat tidak aktif) -->
+  <header id="hudTop" class="hud-layer fixed top-0 left-0 right-0 z-30 flex flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-5 sm:py-4 pointer-events-none">
+    <!-- Branding & Status -->
+    <div class="pointer-events-auto glass-panel flex items-center gap-3 rounded-2xl px-3.5 py-2 shadow-xl">
+      <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-fuchsia-500 via-violet-500 to-cyan-400 shadow-md">
+        <svg class="h-4.5 w-4.5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 12v3m4-7v11m4-14v17m4-11v7m4-4v3" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm font-bold tracking-tight text-white">SonicVision <span class="text-fuchsia-400">Pro</span></h1>
+          <span id="statusBadge" class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300 border border-emerald-400/25">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+            Simulasi
+          </span>
+        </div>
+        <p id="activeModeName" class="text-[11px] text-zinc-400 leading-tight">Prisma LED · Piramida Partikel</p>
+      </div>
+    </div>
+
+    <!-- Aksi Cepat Kanan Atas -->
+    <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+      <!-- Reset Kamera 3D (hanya muncul di mode 3D) -->
+      <button id="btnReset3D" title="Reset Sudut 3D" class="hidden glass-panel items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-cyan-300 hover:bg-white/10 active:scale-95 transition">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0019.07 7.93M18.36 5.64A9 9 0 004.93 16.07" />
+        </svg>
+        <span class="hidden md:inline">Reset 3D</span>
+      </button>
+
+      <!-- Tangkap Gambar PNG -->
+      <button id="btnSnapshot" title="Simpan Screenshot PNG" class="glass-panel flex items-center justify-center rounded-xl p-2.5 text-zinc-200 hover:text-white hover:bg-white/10 active:scale-95 transition">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </button>
+
+      <!-- Rekam Video WebM -->
+      <button id="btnRecord" title="Rekam Video Visualizer" class="glass-panel flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium text-zinc-200 hover:text-white hover:bg-white/10 active:scale-95 transition">
+        <span id="recDot" class="h-2.5 w-2.5 rounded-full bg-rose-500"></span>
+        <span id="recLabel" class="hidden sm:inline">Rekam</span>
+      </button>
+
+      <!-- Buka Pengaturan -->
+      <button id="btnSettings" title="Pengaturan Visualizer" class="glass-panel flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-zinc-200 hover:text-white hover:bg-white/10 active:scale-95 transition">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span class="hidden sm:inline">Atur</span>
+      </button>
+
+      <!-- Layar Penuh -->
+      <button id="btnFullscreen" title="Layar Penuh (F)" class="glass-panel flex items-center justify-center rounded-xl p-2.5 text-zinc-200 hover:text-white hover:bg-white/10 active:scale-95 transition">
+        <svg id="fsIconOpen" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
+        </svg>
+        <svg id="fsIconClose" class="hidden h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+        </svg>
+      </button>
+
+      <!-- Sembunyikan UI (Mode Sinema) -->
+      <button id="btnToggleHUD" title="Sembunyikan Panel (H)" class="glass-panel flex items-center justify-center rounded-xl p-2.5 text-zinc-200 hover:text-white hover:bg-white/10 active:scale-95 transition">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Tombol Kembalikan HUD (muncul saat Mode Sinema aktif) -->
+  <button id="btnShowHUD" class="hidden fixed bottom-4 right-4 z-40 glass-panel items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-zinc-200 shadow-xl hover:bg-white/15 active:scale-95 transition">
+    <svg class="h-4 w-4 text-fuchsia-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+    </svg>
+    Tampilkan Kontrol
+  </button>
+
+  <!-- PANEL PENGATURAN (Slide-Over Drawer) -->
+  <aside id="settingsDrawer" class="fixed top-0 right-0 z-40 h-full w-80 max-w-[90vw] translate-x-full glass-panel border-l border-white/10 shadow-2xl transition-transform duration-300 flex flex-col">
+    <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
+      <div>
+        <h2 class="text-sm font-semibold text-white">Pengaturan Studio</h2>
+        <p class="text-[11px] text-zinc-400">Sesuaikan respons audio & estetika visual</p>
+      </div>
+      <button id="btnCloseSettings" class="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white transition">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto px-5 py-4 space-y-5 text-xs">
+      <!-- Tema Warna -->
+      <div>
+        <label class="mb-2 block font-medium text-zinc-200">Palet Warna</label>
+        <div id="paletteGrid" class="grid grid-cols-2 gap-2">
+          <!-- Diisi via JS -->
+        </div>
+      </div>
+
+      <!-- Sensitivitas / Gain -->
+      <div>
+        <div class="mb-1.5 flex items-center justify-between">
+          <span class="font-medium text-zinc-200">Sensitivitas Audio</span>
+          <span id="valSensitivity" class="font-mono text-fuchsia-300">1.15x</span>
+        </div>
+        <input id="optSensitivity" type="range" min="0.4" max="2.5" step="0.05" value="1.15" class="studio-slider w-full" />
+      </div>
+
+      <!-- Kehalusan Gerakan (Smoothing) -->
+      <div>
+        <div class="mb-1.5 flex items-center justify-between">
+          <span class="font-medium text-zinc-200">Kehalusan (Smoothing)</span>
+          <span id="valSmoothing" class="font-mono text-fuchsia-300">0.78</span>
+        </div>
+        <input id="optSmoothing" type="range" min="0.1" max="0.95" step="0.01" value="0.78" class="studio-slider w-full" />
+      </div>
+
+      <!-- Intensitas Glow / Cahaya -->
+      <div>
+        <div class="mb-1.5 flex items-center justify-between">
+          <span class="font-medium text-zinc-200">Intensitas Cahaya (Glow)</span>
+          <span id="valGlow" class="font-mono text-fuchsia-300">100%</span>
+        </div>
+        <input id="optGlow" type="range" min="0" max="2" step="0.05" value="1" class="studio-slider w-full" />
+      </div>
+
+      <!-- Pantulan Lantai -->
+      <div>
+        <div class="mb-1.5 flex items-center justify-between">
+          <span class="font-medium text-zinc-200">Pantulan Lantai</span>
+          <span id="valReflection" class="font-mono text-fuchsia-300">100%</span>
+        </div>
+        <input id="optReflection" type="range" min="0" max="1.6" step="0.05" value="1" class="studio-slider w-full" />
+      </div>
+
+      <!-- Skala Kepadatan -->
+      <div>
+        <label class="mb-2 block font-medium text-zinc-200">Kerapatan Spektrum</label>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button data-density="low" class="density-btn glass-card rounded-lg py-2 font-medium text-zinc-300">Halus</button>
+          <button data-density="medium" class="density-btn glass-card active rounded-lg py-2 font-medium text-white">Standar</button>
+          <button data-density="high" class="density-btn glass-card rounded-lg py-2 font-medium text-zinc-300">Rapat</button>
+        </div>
+      </div>
+
+      <!-- Opsi Toggle -->
+      <div class="space-y-3 border-t border-white/10 pt-4">
+        <label class="flex cursor-pointer items-center justify-between">
+          <div>
+            <p class="font-medium text-zinc-200">Hentakan Bass (Beat Pulse)</p>
+            <p class="text-[10px] text-zinc-400">Zoom lembut mengikuti irama bass</p>
+          </div>
+          <input id="optBeatPulse" type="checkbox" checked class="h-4 w-4 accent-fuchsia-500 rounded" />
+        </label>
+
+        <label class="flex cursor-pointer items-center justify-between">
+          <div>
+            <p class="font-medium text-zinc-200">Rotasi Otomatis 3D</p>
+            <p class="text-[10px] text-zinc-400">Goyang/putar pelan di mode 3D</p>
+          </div>
+          <input id="optAutoOrbit" type="checkbox" checked class="h-4 w-4 accent-fuchsia-500 rounded" />
+        </label>
+
+        <label class="flex cursor-pointer items-center justify-between">
+          <div>
+            <p class="font-medium text-zinc-200">Ganti Mode Otomatis</p>
+            <p class="text-[10px] text-zinc-400">Berpindah gaya tiap 12 detik</p>
+          </div>
+          <input id="optAutoCycle" type="checkbox" class="h-4 w-4 accent-fuchsia-500 rounded" />
+        </label>
+
+        <label class="flex cursor-pointer items-center justify-between">
+          <div>
+            <p class="font-medium text-zinc-200">Sembunyikan HUD Otomatis</p>
+            <p class="text-[10px] text-zinc-400">Hilang saat mouse diam 5 detik</p>
+          </div>
+          <input id="optAutoHide" type="checkbox" class="h-4 w-4 accent-fuchsia-500 rounded" />
+        </label>
+      </div>
+
+      <!-- Pintasan Keyboard -->
+      <div class="rounded-xl bg-white/5 p-3 text-[11px] text-zinc-400 space-y-1 border border-white/5">
+        <p class="font-semibold text-zinc-200 mb-1.5">Pintasan Keyboard</p>
+        <div class="flex justify-between"><span>Putar / Jeda</span><kbd class="font-mono text-zinc-200">Spasi</kbd></div>
+        <div class="flex justify-between"><span>Ganti Mode Visualizer</span><kbd class="font-mono text-zinc-200">1 – 8</kbd></div>
+        <div class="flex justify-between"><span>Layar Penuh</span><kbd class="font-mono text-zinc-200">F</kbd></div>
+        <div class="flex justify-between"><span>Sembunyikan Panel</span><kbd class="font-mono text-zinc-200">H</kbd></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- DOCK KONTROL BAWAH -->
+  <footer id="hudBottom" class="hud-layer fixed bottom-0 left-0 right-0 z-30 flex flex-col gap-2.5 px-2.5 pb-3 sm:px-5 sm:pb-4 pointer-events-none">
+    <!-- Strip Pemilih 8 Mode Visualizer -->
+    <div class="pointer-events-auto mx-auto w-full max-w-6xl">
+      <div id="modeSelector" class="no-scrollbar flex items-center gap-2 overflow-x-auto px-1 py-1">
+        <!-- Diisi secara dinamis via JS dengan pratinjau SVG mini -->
+      </div>
+    </div>
+
+    <!-- Bar Sumber Audio & Pemutar Musik -->
+    <div class="pointer-events-auto mx-auto flex w-full max-w-6xl flex-col gap-2 glass-panel rounded-2xl px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-4 shadow-2xl">
+      <!-- Kiri: Sumber Audio -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button data-source="sim" class="source-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium transition bg-fuchsia-500/25 text-fuchsia-200 border border-fuchsia-400/40">
+          Simulasi
+        </button>
+        <button data-source="demo" class="source-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium transition text-zinc-300 hover:bg-white/10 border border-transparent flex items-center gap-1.5">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+          </svg>
+          Beat Demo
+        </button>
+        <button id="btnUploadTrigger" class="shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium transition text-zinc-300 hover:bg-white/10 border border-transparent flex items-center gap-1.5">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          Unggah Audio
+        </button>
+        <button data-source="mic" class="source-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium transition text-zinc-300 hover:bg-white/10 border border-transparent flex items-center gap-1.5">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+          </svg>
+          Mikrofon
+        </button>
+        <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+      </div>
+
+      <!-- Tengah: Kontrol Pemutaran & Progress -->
+      <div class="flex flex-1 items-center gap-3 min-w-0">
+        <button id="btnPlayPause" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-cyan-500 text-white shadow-lg shadow-fuchsia-500/25 hover:brightness-110 active:scale-95 transition" title="Putar / Jeda (Spasi)">
+          <svg id="iconPause" class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+            <rect x="6" y="5" width="4" height="14" rx="1"></rect>
+            <rect x="14" y="5" width="4" height="14" rx="1"></rect>
+          </svg>
+          <svg id="iconPlay" class="hidden h-4 w-4 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M8 5v14l11-7z"></path>
+          </svg>
+        </button>
+
+        <div class="flex flex-1 flex-col min-w-0">
+          <div class="flex items-center justify-between gap-2 text-[11px]">
+            <span id="trackTitle" class="truncate font-medium text-zinc-200">Mode Simulasi Spektrum</span>
+            <span id="trackTime" class="shrink-0 font-mono text-zinc-400">LIVE</span>
+          </div>
+          <input id="seekSlider" type="range" min="0" max="100" step="0.1" value="0" disabled class="studio-slider mt-1 w-full opacity-45 cursor-not-allowed" />
+        </div>
+      </div>
+
+      <!-- Kanan: Kontrol Volume -->
+      <div class="hidden sm:flex items-center gap-2 shrink-0">
+        <button id="btnMute" class="rounded-lg p-1.5 text-zinc-300 hover:bg-white/10 hover:text-white transition" title="Bisukan / Nyalakan Suara">
+          <svg id="iconVolOn" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z" />
+          </svg>
+          <svg id="iconVolOff" class="hidden h-4 w-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+          </svg>
+        </button>
+        <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.8" class="studio-slider w-20" />
+      </div>
+    </div>
+  </footer>
+
+  <!-- Elemen Audio tersembunyi untuk pemutaran file lokal -->
+  <audio id="audioPlayer" crossorigin="anonymous" loop class="hidden"></audio>
+
+  <script>
+    /*************************************************************************
+     * SONICVISION PRO — ENGINE VISUALIZER AUDIO (8 GAYA REFERENSI)
+     * -----------------------------------------------------------------------
+     * 1. Prisma LED      (1000502167) - Piramida titik neon cyan-magenta + partikel
+     * 2. Balok Pelangi   (1000502159) - Blok equalizer 24 kolom klasik + pantulan lantai
+     * 3. Konsol 3D EQ31  (1000502158) - Bar 3D bercahaya + panel frekuensi 20Hz-20kHz
+     * 4. Aurora Api      (1000502164) - Pilar cahaya kuning-magenta + pantulan hijau neon
+     * 5. Ganda Pelangi   (1000502157) - Dua spektrum pelangi simetris + jejak sinar atas
+     * 6. Cakram 3D       (1000502151) - Spektrum radial piringan 3D pelangi interaktif
+     * 7. Kapsul Neon     (1000502156) - Bar kapsul vertikal tebal hijau-biru-ungu-pink
+     * 8. Gelombang Grid  (1000502155) - Osiloskop simetris di atas kisi bercahaya
+     *************************************************************************/
+
+    // -----------------------------------------------------------------------
+    // 1. DEFINISI MODE, PALET, & STATE GLOBAL
+    // -----------------------------------------------------------------------
+    const MODES = [
+      {
+        id: 'prisma',
+        name: 'Prisma LED',
+        subtitle: 'Piramida Partikel',
+        is3D: false,
+        icon: `<svg viewBox="0 0 48 26" class="w-10 h-6"><rect width="48" height="26" rx="4" fill="#050314"/><g fill="#2cf0ff"><rect x="4" y="15" width="2" height="2" rx="1"/><rect x="8" y="13" width="2" height="4" rx="1"/><rect x="40" y="14" width="2" height="3" rx="1"/><rect x="36" y="13" width="2" height="4" rx="1"/></g><g fill="#a855f7"><rect x="13" y="10" width="2" height="7" rx="1"/><rect x="32" y="11" width="2" height="6" rx="1"/></g><g fill="#ff4be4"><rect x="18" y="6" width="2.2" height="11" rx="1"/><rect x="22.5" y="3" width="2.5" height="14" rx="1"/><rect x="27" y="7" width="2.2" height="10" rx="1"/></g><g opacity="0.3" fill="#e879f9"><rect x="18" y="18" width="2.2" height="4" rx="1"/><rect x="22.5" y="18" width="2.5" height="6" rx="1"/><rect x="27" y="18" width="2.2" height="3.5" rx="1"/></g></svg>`
+      },
+      {
+        id: 'balok',
+        name: 'Balok Pelangi',
+        subtitle: 'Equalizer Klasik',
+        is3D: false,
+        icon: `<svg viewBox="0 0 48 26" class="w-10 h-6"><rect width="48" height="26" rx="4" fill="#070709"/><rect y="16" width="48" height="10" rx="2" fill="#1b1b1d"/><rect x="4" y="6" width="4.5" height="9" fill="#c026d3"/><rect x="10" y="9" width="4.5" height="6" fill="#ec4899"/><rect x="16" y="5" width="4.5" height="10" fill="#f97316"/><rect x="22" y="7" width="4.5" height="8" fill="#facc15"/><rect x="28" y="4" width="4.5" height="11" fill="#22c55e"/><rect x="34" y="8" width="4.5" height="7" fill="#06b6d4"/><rect x="40" y="6" width="4.5" height="9" fill="#2563eb"/><g opacity="0.32"><rect x="4" y="16.5" width="4.5" height="5" fill="#c026d3"/><rect x="16" y="16.5" width="4.5" height="6" fill="#f97316"/><rect x="28" y="16.5" width="4.5" height="6.5" fill="#22c55e"/><rect x="40" y="16.5" width="4.5" height="5" fill="#2563eb"/></g></svg>`
+      },
+      {
+        id: 'konsol3d',
+        name: 'Konsol 3D EQ31',
+        subtitle: '20 Hz – 20 kHz',
+        is3D: true,
+        icon: `<svg viewBox="0 0 48 26" class="w-10 h-6"><rect width="48" height="26" rx="4" fill="#020203"/><path d="M5 19 L43 13 L44 16 L6 23 Z" fill="#3f3f46"/><rect x="7" y="14" width="3" height="4" transform="skewY(-8)" fill="#fb923c"/><rect x="12" y="7" width="3.5" height="11" transform="skewY(-8)" fill="#fef08a"/><rect x="18" y="10" width="3.2" height="8" transform="skewY(-8)" fill="#86efac"/><rect x="24" y="12" width="3" height="6" transform="skewY(-8)" fill="#67e8f9"/><rect x="30" y="10" width="3" height="7.5" transform="skewY(-8)" fill="#60a5fa"/><rect x="36" y="8" width="3" height="9" transform="skewY(-8)" fill="#e879f9"/></svg>`
+      },
+      {
+        id: 'aurora',
+        name: 'Aurora Api',
+        subtitle: 'Pantulan Hijau',
+        is3D: false,
+        icon: `<svg viewBox="0 0 48 26" class="w-10 h-6"><defs><linearGradient id="auT" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#fef08a"/><stop offset="40%" stop-color="#f97316"/><stop offset="85%" stop-color="#9333ea"/><stop offset="100%" stop-color="#18041c"/></linearGradient><linearGradient id="auB" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#4ade80"/><stop offset="100%" stop-color="#021024"/></linearGradient></defs><rect width="48" height="26" rx="4" fill="#0c0214"/><rect y="17" width="48" height="9" fill="#040b1d"/><rect x="10" y="7" width="4" height="10" fill="url(#auT)"/><rect x="17" y="4" width="5" height="13" fill="url(#auT)"/><rect x="25" y="6" width="4" height="11" fill="url(#auT)"/><rect x="32" y="9" width="4" height="8" fill="url(#auT)"/><rect x="0" y="16.7" width="48" height="0.9" fill="#fef08a"/><rect x="10" y="17.5" width="4" height="6" fill="url(#auB)" opacity="0.8"/><rect x="17" y="17.5" width="5" height="8" fill="url(#auB)" opacity="0.9"/><rect x="25" y="17.5" width="4" height="7" fill="url(#auB)" opacity="0.85"/></svg>`
+      },
+      {
+        id: 'ganda',
+        name: 'Ganda Pelangi',
+        subtitle: 'Jejak Sinar',
+        is3D: false,
+        icon: `<svg viewBox="0 0 48 26" class="w-10 h-6"><rect width="48" height="26" rx="4" fill="#000"/><g><rect x="2" y="6" width="2" height="7" fill="#ef4444"/><rect x="6" y="4" width="2" height="9" fill="#facc15"/><rect x="10" y="3" width="2" height="10" fill="#22c55e"/><rect x="14" y="6" width="2" height="7" fill="#06b6d4"/><rect x="18" y="8" width="2" height="5" fill="#6366f1"/><rect x="21" y="7" width="2" height="6" fill="#c026d3"/><rect x="25" y="6" width="2" height="7" fill="#ef4444"/><rect x="29" y="4" width="2" height="9" fill="#facc15"/><rect x="33" y="3" width="2" height="10" fill="#22c55e"/><rect x="37" y="6" width="2" height="7" fill="#06b6d4"/><rect x="41" y="7" width="2" height="6" fill="#3b82f6"/></g><g opacity="0.32"><rect x="6" y="14" width="2" height="7" fill="#facc15"/><rect x="10" y="14" width="2" height="8" fill="#22c55e"/><rect x="29" y="14" width="2" height="7" fill="#facc15"/><rect x="33" y="14" width="2" height="8" fill="#22c55e"/></g></svg>`
+      },
+      {
+        id: 'cakram3d',
+        name: 'Cakram 3D',
+        subtitle: 'Radial Pelangi',
+        is3D: true,
+        icon: `<svg viewBox="0 0 48 26" class="w-10 h-6"><rect width="48" height="26" rx="4" fill="#000"/><ellipse cx="24" cy="14" rx="19" ry="9" fill="none" stroke="url(#discG)" stroke-width="1.2" stroke-dasharray="2 2"/><defs><linearGradient id="discG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3b82f6"/><stop offset="35%" stop-color="#22c55e"/><stop offset="65%" stop-color="#facc15"/><stop offset="100%" stop-color="#d946ef"/></linearGradient></defs><path d="M12 12 L14 6 L17 11 L21 5 L25 10 L30 4 L34 11 L37 7" fill="none" stroke="url(#discG)" stroke-width="1.6" stroke-linecap="round"/><ellipse cx="24" cy="14" rx="6" ry="2.8" fill="#000"/></svg>`
+      },
+      {
+        id: 'kapsul',
+        name: 'Kapsul Neon',
+        subtitle: 'Minimal Modern',
+        is3D: false,
+        icon: `<svg viewBox="0 0 48 26" class="w-10 h-6"><rect width="48" height="26" rx="4" fill="#09090b"/><rect x="4" y="9" width="3.5" height="17" rx="1.75" fill="#22c55e"/><rect x="9.5" y="5" width="3.5" height="21" rx="1.75" fill="#10b981"/><rect x="15" y="10" width="3.5" height="16" rx="1.75" fill="#0ea5e9"/><rect x="20.5" y="6" width="3.5" height="20" rx="1.75" fill="#3b82f6"/><rect x="26" y="8" width="3.5" height="18" rx="1.75" fill="#6366f1"/><rect x="31.5" y="11" width="3.5" height="15" rx="1.75" fill="#9333ea"/><rect x="37" y="4" width="3.5" height="22" rx="1.75" fill="#ec4899"/><rect x="42.5" y="12" width="3.5" height="14" rx="1.75" fill="#f43f5e"/></svg>`
+      },
+      {
+        id: 'gridwave',
+        name: 'Gelombang Grid',
+        subtitle: 'Osiloskop Kisi',
+        is3D: false,
+        icon: `<svg viewBox="0 0 48 26" class="w-10 h-6"><rect width="48" height="26" rx="4" fill="#000"/><g stroke="#27272a" stroke-width="0.6"><path d="M8 0v26M16 0v26M24 0v26M32 0v26M40 0v26M0 6h48M0 13h48M0 20h48"/></g><g stroke-width="2" stroke-linecap="round"><line x1="6" y1="8" x2="6" y2="18" stroke="#facc15"/><line x1="12" y1="6" x2="12" y2="20" stroke="#ec4899"/><line x1="18" y1="9" x2="18" y2="17" stroke="#d946ef"/><line x1="24" y1="10" x2="24" y2="16" stroke="#4ade80"/><line x1="30" y1="5" x2="30" y2="21" stroke="#22c55e"/><line x1="36" y1="7" x2="36" y2="19" stroke="#0ea5e9"/><line x1="42" y1="9" x2="42" y2="17" stroke="#2563eb"/></g></svg>`
+      },
+    ];
+
+    const PALETTES = [
+      { id: 'default', label: 'Asli Gambar', swatch: 'linear-gradient(90deg,#ef4444,#facc15,#22c55e,#06b6d4,#a855f7)' },
+      { id: 'cyberpunk', label: 'Cyberpunk', swatch: 'linear-gradient(90deg,#00f5ff,#7000ff,#ff00aa)' },
+      { id: 'sunset', label: 'Senja Emas', swatch: 'linear-gradient(90deg,#ffe57f,#ff6d00,#d500f9)' },
+      { id: 'ocean', label: 'Samudra Es', swatch: 'linear-gradient(90deg,#a5f3fc,#0ea5e9,#1e3a8a)' },
+      { id: 'emerald', label: 'Matriks', swatch: 'linear-gradient(90deg,#d9f99d,#22c55e,#065f46)' },
+      { id: 'mono', label: 'Monokrom', swatch: 'linear-gradient(90deg,#e4e4e7,#71717a,#ffffff)' },
+    ];
+
+    // Label frekuensi resmi ISO 31-band untuk Konsol 3D EQ31
+    const EQ31_LABELS = [
+      '20', '25', '31.5', '40', '50', '63', '80', '100', '125', '160', '200',
+      '250', '315', '400', '500', '630', '800', '1K', '1.25K', '1.6K', '2K',
+      '2.5K', '3.15K', '4K', '5K', '6.3K', '8K', '10K', '12.5K', '16K', '20K'
+    ];
+
+    // State terpusat aplikasi
+    const state = {
+      modeIndex: 0,
+      source: 'sim', // 'sim' | 'demo' | 'file' | 'mic'
+      isPlaying: true,
+      sensitivity: 1.15,
+      smoothing: 0.78,
+      glow: 1.0,
+      reflection: 1.0,
+      palette: 'default',
+      density: 'medium', // 'low' | 'medium' | 'high'
+      beatPulse: true,
+      autoOrbit: true,
+      autoCycle: false,
+      autoHide: false,
+      volume: 0.8,
+      muted: false,
+      hudHidden: false,
+      // Status kamera 3D interaktif
+      cam: {
+        konsolYaw: -0.26,
+        konsolPitch: 0.14,
+        cakramYaw: 0.0,
+        cakramPitch: 0.44,
+        targetKonsolYaw: -0.26,
+        targetKonsolPitch: 0.14,
+        targetCakramPitch: 0.44,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+      },
+      // Data spektrum & energi beat
+      bins: new Float32Array(128),
+      prevBins: new Float32Array(128),
+      peaks: new Float32Array(128),
+      wave: new Float32Array(128),
+      historyRings: [], // riwayat untuk efek waterfall Cakram 3D
+      particles: [],    // partikel melayang Prisma LED & Aurora Api
+      bassEnergy: 0,
+      beatValue: 0,
+      time: 0,
+      lastCycleTime: 0,
+      lastMouseMove: Date.now(),
+      isRecording: false,
+    };
+
+    // Inisialisasi riwayat cincin waterfall untuk Cakram 3D
+    const DISC_HISTORY_LEN = 12;
+    for (let h = 0; h < DISC_HISTORY_LEN; h++) {
+      state.historyRings.push(new Float32Array(128));
+    }
+
+    // Inisialisasi partikel bokeh awal untuk Aurora & Prisma
+    const MAX_AURORA_PARTICLES = 68;
+    const auroraParticles = Array.from({ length: MAX_AURORA_PARTICLES }, () => ({
+      x: Math.random(),
+      y: Math.random() * 0.65,
+      r: 0.6 + Math.random() * 2.2,
+      vy: 0.015 + Math.random() * 0.04,
+      vx: (Math.random() - 0.5) * 0.012,
+      alpha: 0.25 + Math.random() * 0.65,
+      hue: 20 + Math.random() * 60,
+    }));
+
+    // -----------------------------------------------------------------------
+    // 2. UTILITAS WARNA & PALET KUSTOM
+    // -----------------------------------------------------------------------
+    function clamp(v, min, max) {
+      return v < min ? min : v > max ? max : v;
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function hslToRgb(h, s, l) {
+      h = ((h % 360) + 360) % 360;
+      s /= 100;
+      l /= 100;
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+      const m = l - c / 2;
+      let r = 0, g = 0, b = 0;
+      if (h < 60) { r = c; g = x; }
+      else if (h < 120) { r = x; g = c; }
+      else if (h < 180) { g = c; b = x; }
+      else if (h < 240) { g = x; b = c; }
+      else if (h < 300) { r = x; b = c; }
+      else { r = c; b = x; }
+      return [
+        Math.round((r + m) * 255),
+        Math.round((g + m) * 255),
+        Math.round((b + m) * 255)
+      ];
+    }
+
+    function rgbStr(rgb, a = 1) {
+      return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${clamp(a, 0, 1)})`;
+    }
+
+    // Mengambil warna dari palet pilihan berdasarkan posisi normalisasi t (0..1)
+    function samplePalette(t, fallbackHsl) {
+      t = clamp(t, 0, 1);
+      switch (state.palette) {
+        case 'cyberpunk': {
+          const hue = t < 0.5 ? lerp(185, 275, t * 2) : lerp(275, 325, (t - 0.5) * 2);
+          return hslToRgb(hue, 98, 60);
+        }
+        case 'sunset': {
+          const hue = t < 0.5 ? lerp(48, 18, t * 2) : lerp(18, 290, (t - 0.5) * 2);
+          return hslToRgb(hue, 96, 60);
+        }
+        case 'ocean': {
+          const hue = lerp(180, 232, t);
+          return hslToRgb(hue, 92, lerp(68, 52, t));
+        }
+        case 'emerald': {
+          const hue = lerp(85, 160, t);
+          return hslToRgb(hue, 90, lerp(64, 46, t));
+        }
+        case 'mono': {
+          const lum = Math.round(lerp(248, 130, Math.abs(t - 0.5) * 1.4));
+          return [lum, lum, Math.min(255, lum + 8)];
+        }
+        default:
+          return hslToRgb(fallbackHsl[0], fallbackHsl[1], fallbackHsl[2]);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. SISTEM AUDIO (WEB AUDIO API + DEMO BEAT SYNTH + FILE + MIKROFON)
+    // -----------------------------------------------------------------------
+    const audioPlayer = document.getElementById('audioPlayer');
+
+    const audioEngine = {
+      ctx: null,
+      analyser: null,
+      masterGain: null,
+      fileSource: null,
+      micStream: null,
+      micSource: null,
+      demoInterval: null,
+      demoStep: 0,
+      destNode: null, // Untuk perekaman video beserta audio
+      rawFreq: null,
+      rawWave: null,
+
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) {
+            showToast('Browser Anda tidak mendukung Web Audio API.', 'error');
+            return false;
+          }
+          this.ctx = new AudioCtx();
+          this.analyser = this.ctx.createAnalyser();
+          this.analyser.fftSize = 2048;
+          this.analyser.smoothingTimeConstant = 0.25; // smoothing custom ditangani per frame
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = state.muted ? 0 : state.volume;
+
+          this.destNode = this.ctx.createMediaStreamDestination();
+          this.analyser.connect(this.masterGain);
+          this.masterGain.connect(this.ctx.destination);
+          this.analyser.connect(this.destNode);
+
+          this.rawFreq = new Uint8Array(this.analyser.frequencyBinCount);
+          this.rawWave = new Uint8Array(this.analyser.fftSize);
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return true;
+      },
+
+      setVolume(val) {
+        state.volume = val;
+        if (this.masterGain && !state.muted) {
+          this.masterGain.gain.setTargetAtTime(val, this.ctx.currentTime, 0.03);
+        }
+        audioPlayer.volume = state.muted ? 0 : val;
+      },
+
+      setMuted(m) {
+        state.muted = m;
+        if (this.masterGain) {
+          this.masterGain.gain.setTargetAtTime(m ? 0 : state.volume, this.ctx.currentTime, 0.03);
+        }
+        audioPlayer.muted = m;
+      },
+
+      stopAllSources() {
+        if (this.demoInterval) {
+          clearInterval(this.demoInterval);
+          this.demoInterval = null;
+        }
+        if (this.micStream) {
+          this.micStream.getTracks().forEach((t) => t.stop());
+          this.micStream = null;
+        }
+        if (this.micSource) {
+          try { this.micSource.disconnect(); } catch (_) {}
+          this.micSource = null;
+        }
+        audioPlayer.pause();
+      },
+
+      startSimulation() {
+        this.stopAllSources();
+        state.source = 'sim';
+        state.isPlaying = true;
+        updateSourceUI();
+        showToast('Mode Simulasi aktif (tanpa suara).', 'info');
+      },
+
+      // Synthesizer musik elektronik bawaan 124 BPM untuk uji FFT real-time
+      startDemoBeat() {
+        if (!this.ensureContext()) return;
+        this.stopAllSources();
+        state.source = 'demo';
+        state.isPlaying = true;
+        this.demoStep = 0;
+
+        const playStep = () => {
+          if (!state.isPlaying || state.source !== 'demo' || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const step = this.demoStep % 16;
+
+          // Kick drum (empat ketukan per bar)
+          if (step % 4 === 0) {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(145, now);
+            osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+            gain.gain.setValueAtTime(0.95, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+            osc.connect(gain);
+            gain.connect(this.analyser);
+            osc.start(now);
+            osc.stop(now + 0.35);
+          }
+
+          // Bassline rolling funky synth
+          const bassNotes = [55, 55, 65.41, 55, 73.42, 55, 65.41, 82.41];
+          if (step % 2 === 1 || step === 0 || step === 10) {
+            const freq = bassNotes[Math.floor(step / 2) % bassNotes.length];
+            const osc = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, now);
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(620, now);
+            filter.frequency.exponentialRampToValueAtTime(160, now + 0.18);
+            gain.gain.setValueAtTime(0.32, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.analyser);
+            osc.start(now);
+            osc.stop(now + 0.24);
+          }
+
+          // Clap / Snare pada ketukan 4 dan 12
+          if (step === 4 || step === 12) {
+            this.triggerNoiseBurst(now, 0.15, 1100, 'bandpass', 0.48);
+          }
+
+          // Hi-Hat lincah
+          if (step % 2 === 0 || step === 15) {
+            const dur = step % 4 === 2 ? 0.09 : 0.04;
+            this.triggerNoiseBurst(now, dur, 7500, 'highpass', step % 4 === 2 ? 0.22 : 0.12);
+          }
+
+          // Arpeggio Lead Synth
+          const arpNotes = [220, 261.63, 329.63, 392, 440, 392, 329.63, 523.25];
+          const noteFreq = arpNotes[(step + Math.floor(this.demoStep / 16)) % arpNotes.length];
+          if (step % 2 === 0) {
+            const osc = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(noteFreq, now);
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(2800, now);
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.analyser);
+            osc.start(now);
+            osc.stop(now + 0.23);
+          }
+
+          // Chord Pad lembut di awal setiap bar
+          if (step === 0) {
+            const root = (Math.floor(this.demoStep / 16) % 2 === 0) ? 110 : 98;
+            [root, root * 1.5, root * 2].forEach((f) => {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(f, now);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.09, now + 0.35);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 1.85);
+              osc.connect(gain);
+              gain.connect(this.analyser);
+              osc.start(now);
+              osc.stop(now + 1.9);
+            });
+          }
+
+          this.demoStep++;
+        };
+
+        playStep();
+        this.demoInterval = setInterval(playStep, 121); // ~124 BPM sixteenth notes
+        updateSourceUI();
+        showToast('Memutar Beat Demo Synthesizer (124 BPM).', 'success');
+      },
+
+      triggerNoiseBurst(now, duration, freq, filterType, volume) {
+        const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = filterType;
+        filter.frequency.value = freq;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.analyser);
+        noise.start(now);
+      },
+
+      async loadFile(file) {
+        if (!file || !file.type.startsWith('audio/')) {
+          showToast('Pilih file audio yang valid (MP3, WAV, OGG, FLAC).', 'error');
+          return;
+        }
+        if (!this.ensureContext()) return;
+        this.stopAllSources();
+
+        try {
+          if (audioPlayer.dataset.objectUrl) {
+            URL.revokeObjectURL(audioPlayer.dataset.objectUrl);
+          }
+          const url = URL.createObjectURL(file);
+          audioPlayer.dataset.objectUrl = url;
+          audioPlayer.src = url;
+          audioPlayer.volume = state.muted ? 0 : state.volume;
+
+          if (!this.fileSource) {
+            this.fileSource = this.ctx.createMediaElementSource(audioPlayer);
+            this.fileSource.connect(this.analyser);
+          }
+
+          state.source = 'file';
+          state.isPlaying = true;
+          await audioPlayer.play();
+
+          const cleanName = file.name.replace(/\.[^/.]+$/, '');
+          document.getElementById('trackTitle').textContent = cleanName;
+          updateSourceUI();
+          showToast(`Memutar: ${cleanName}`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Gagal memutar file audio. Coba klik tombol Putar.', 'error');
+        }
+      },
+
+      async startMic() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Akses mikrofon tidak didukung di browser ini.', 'error');
+          return;
+        }
+        if (!this.ensureContext()) return;
+        this.stopAllSources();
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          this.micStream = stream;
+          this.micSource = this.ctx.createMediaStreamSource(stream);
+          // Sambungkan mikrofon hanya ke analyser agar tidak terjadi feedback/gema speaker
+          this.analyser.disconnect();
+          this.micSource.connect(this.analyser);
+          this.analyser.connect(this.destNode);
+
+          state.source = 'mic';
+          state.isPlaying = true;
+          updateSourceUI();
+          showToast('Mikrofon aktif! Bicara atau putar musik di dekat mic.', 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Izin mikrofon ditolak atau perangkat tidak tersedia.', 'error');
+          this.startSimulation();
+        }
+      },
+
+      reconnectOutput() {
+        if (this.analyser && this.masterGain) {
+          try {
+            this.analyser.disconnect();
+            this.analyser.connect(this.masterGain);
+            this.masterGain.connect(this.ctx.destination);
+            this.analyser.connect(this.destNode);
+          } catch (_) {}
+        }
+      },
+
+      // Pemetaan FFT logaritmik agar distribusi bass, mid, treble merata & hidup
+      updateData(dt) {
+        const N = state.bins.length;
+        const smooth = state.smoothing;
+        const gain = state.sensitivity;
+
+        if ((state.source === 'demo' || state.source === 'file' || state.source === 'mic') && this.analyser && state.isPlaying) {
+          this.analyser.getByteFrequencyData(this.rawFreq);
+          this.analyser.getByteTimeDomainData(this.rawWave);
+
+          const maxIdx = this.rawFreq.length - 1;
+          for (let i = 0; i < N; i++) {
+            const t = i / (N - 1);
+            // Skala logaritmik dari ~25 Hz hingga ~16 kHz
+            const fStart = Math.floor(Math.pow(t, 2.2) * maxIdx * 0.72);
+            const fEnd = Math.max(fStart + 1, Math.floor(Math.pow((i + 1) / N, 2.2) * maxIdx * 0.72));
+            let sum = 0;
+            let count = 0;
+            for (let k = fStart; k <= Math.min(maxIdx, fEnd); k++) {
+              sum += this.rawFreq[k];
+              count++;
+            }
+            const rawVal = (sum / Math.max(1, count)) / 255;
+            // Sedikit kompensasi energi frekuensi tinggi agar spektrum terlihat seimbang
+            const tiltBoost = 0.85 + t * 0.95;
+            const target = clamp(rawVal * tiltBoost * gain, 0, 1);
+
+            state.prevBins[i] = state.bins[i];
+            const coeff = target > state.bins[i] ? 0.35 : smooth;
+            state.bins[i] = state.bins[i] * coeff + target * (1 - coeff);
+          }
+
+          // Sampel gelombang time-domain
+          const step = Math.floor(this.rawWave.length / N);
+          for (let i = 0; i < N; i++) {
+            const s = (this.rawWave[i * step] - 128) / 128;
+            state.wave[i] = state.wave[i] * 0.5 + clamp(s * gain * 1.4, -1, 1) * 0.5;
+          }
+        } else {
+          // Generator Simulasi Harmonik yang sangat hidup (otomatis jalan saat dibuka)
+          const tempo = state.isPlaying ? 2.08 : 0.0;
+          const phase = state.time * tempo;
+          const kickPulse = Math.pow(Math.max(0, Math.sin(phase * Math.PI)), 6);
+          const snarePulse = Math.pow(Math.max(0, Math.sin(phase * Math.PI * 0.5 + Math.PI * 0.5)), 10);
+
+          for (let i = 0; i < N; i++) {
+            const u = i / (N - 1);
+            const bassEnv = Math.exp(-u * 5.8) * (0.48 + 0.52 * kickPulse);
+            const midWave =
+              Math.sin(u * 13 + state.time * 2.8) * 0.5 +
+              Math.sin(u * 29 - state.time * 4.1) * 0.3 +
+              Math.cos(u * 7 + state.time * 1.7) * 0.2;
+            const midEnv = Math.exp(-Math.pow((u - 0.36) * 2.8, 2)) * (0.42 + 0.32 * Math.max(0, midWave) + 0.25 * snarePulse);
+            const hiEnv = Math.exp(-Math.pow((u - 0.78) * 3.1, 2)) * (0.28 + 0.38 * Math.abs(Math.sin(state.time * 9.5 + i * 0.7)) * (0.6 + 0.4 * kickPulse));
+            const sparkle = (Math.sin(i * 1.9 + state.time * 11) * 0.5 + 0.5) * 0.14;
+
+            const raw = state.isPlaying ? (bassEnv * 0.92 + midEnv * 0.78 + hiEnv * 0.72 + sparkle) : 0.04;
+            const target = clamp(raw * gain, 0, 1);
+
+            state.prevBins[i] = state.bins[i];
+            const coeff = target > state.bins[i] ? 0.32 : smooth;
+            state.bins[i] = state.bins[i] * coeff + target * (1 - coeff);
+
+            const wf = state.isPlaying
+              ? (Math.sin(u * 22 + state.time * 6) * 0.55 + Math.sin(u * 48 - state.time * 9) * 0.3) * (0.45 + 0.55 * kickPulse)
+              : 0.02;
+            state.wave[i] = clamp(wf * gain, -1, 1);
+          }
+        }
+
+        // Update peak-hold & partikel percikan
+        let bassSum = 0;
+        for (let i = 0; i < N; i++) {
+          if (state.bins[i] >= state.peaks[i]) {
+            state.peaks[i] = state.bins[i];
+          } else {
+            state.peaks[i] = Math.max(0, state.peaks[i] - dt * 0.42);
+          }
+          if (i < 10) bassSum += state.bins[i];
+        }
+
+        // Energi hentakan bass untuk Beat Pulse kamera
+        const newBass = bassSum / 10;
+        const deltaBass = Math.max(0, newBass - state.bassEnergy);
+        state.bassEnergy = newBass;
+        state.beatValue = Math.max(state.beatValue * Math.pow(0.06, dt), deltaBass * 3.2);
+
+        // Simpan riwayat cincin waterfall untuk Cakram 3D tiap beberapa frame
+        if (Math.random() < 0.55 || dt > 0.03) {
+          const recycled = state.historyRings.pop();
+          recycled.set(state.bins);
+          state.historyRings.unshift(recycled);
+        }
+      }
+    };
+
+    // -----------------------------------------------------------------------
+    // 4. HELPER PROYEKSI 3D (UNTUK KONSOL 3D EQ31 & CAKRAM 3D)
+    // -----------------------------------------------------------------------
+    function project3D(x, y, z, yaw, pitch, fov, cx, cy, camDist) {
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+      const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+
+      const x1 = x * cosY - z * sinY;
+      const z1 = x * sinY + z * cosY;
+      const y2 = y * cosP - z1 * sinP;
+      const z2 = y * sinP + z1 * cosP + camDist;
+
+      const s = fov / Math.max(0.6, z2);
+      return {
+        x: cx + x1 * s,
+        y: cy - y2 * s,
+        s,
+        z: z2
+      };
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. DELAPAN RENDERER VISUALIZER (PRESISI SESUAI REFERENSI)
+    // -----------------------------------------------------------------------
+    const Renderers = {
+      // ---------------------------------------------------------------------
+      // MODE 1: PRISMA LED (1000502167.jpg)
+      // Piramida simetris titik neon cyan -> ungu -> magenta + partikel + pantulan
+      // ---------------------------------------------------------------------
+      prisma(ctx, w, h, dt) {
+        // Latar gelap bernuansa biru-ungu malam
+        const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.55, 0, w * 0.5, h * 0.55, Math.max(w, h) * 0.72);
+        bgGrad.addColorStop(0, '#100426');
+        bgGrad.addColorStop(0.55, '#040212');
+        bgGrad.addColorStop(1, '#010008');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        const horizonY = h * 0.67;
+        const cols = state.density === 'low' ? 64 : state.density === 'high' ? 116 : 90;
+        const colW = w / cols;
+        const dotGapX = Math.max(1.8, colW * 0.25);
+        const dotW = Math.max(2.2, colW - dotGapX);
+        const dotH = Math.max(2.2, Math.min(5.2, h * 0.0082));
+        const dotStepY = dotH + Math.max(1.8, dotH * 0.52);
+        const maxHeight = h * 0.54;
+        const maxRows = Math.floor(maxHeight / dotStepY);
+
+        // Ambien cahaya magenta besar di belakang puncak piramida
+        const pulse = state.beatValue * 0.16;
+        const aura = ctx.createRadialGradient(w * 0.5, horizonY - maxHeight * 0.35, 0, w * 0.5, horizonY - maxHeight * 0.35, w * 0.38);
+        const centerCol = samplePalette(0.5, [305, 100, 62]);
+        aura.addColorStop(0, rgbStr(centerCol, 0.22 + pulse));
+        aura.addColorStop(0.55, rgbStr(samplePalette(0.25, [255, 95, 60]), 0.07));
+        aura.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = aura;
+        ctx.fillRect(0, 0, w, h);
+
+        // Gambar setiap kolom simetris (pusat paling tinggi seperti piramida)
+        for (let i = 0; i < cols; i++) {
+          const normX = i / (cols - 1);
+          const distCenter = Math.abs(normX - 0.5) * 2; // 0 di tengah, 1 di tepi
+
+          // Petakan frekuensi rendah-menengah di tengah, frekuensi tinggi di tepi
+          const binIdx = Math.min(state.bins.length - 1, Math.floor(distCenter * 82));
+          // Tambahkan selubung kurva lonceng agar siluet selalu megah berbentuk piramida
+          const pyramidEnv = 0.2 + 0.88 * Math.exp(-Math.pow(distCenter * 1.95, 2));
+          const val = clamp(state.bins[binIdx] * pyramidEnv * (0.95 + Math.sin(i * 1.3 + state.time * 4) * 0.06), 0.04, 1);
+          const activeRows = Math.max(1, Math.round(val * maxRows));
+
+          // Warna gradasi: cyan di pinggir -> biru ungu -> pink/magenta menyala di tengah
+          const baseHue = lerp(302, 182, Math.pow(distCenter, 0.82));
+          const rgb = samplePalette(distCenter, [baseHue, 100, lerp(68, 58, distCenter)]);
+          const cx = i * colW + dotGapX * 0.5;
+
+          ctx.shadowBlur = state.glow * 10;
+          ctx.shadowColor = rgbStr(rgb, 0.85);
+
+          // Bar titik LED utama menghadap ke atas
+          for (let r = 0; r < activeRows; r++) {
+            const ry = horizonY - (r + 1) * dotStepY;
+            const heightRatio = r / maxRows;
+            // Inti bawah & puncak sedikit lebih terang putih agar bercahaya neon
+            const boost = (1 - Math.abs(heightRatio - 0.12)) * 45 + (r === activeRows - 1 ? 55 : 0);
+            ctx.fillStyle = `rgb(${Math.min(255, rgb[0] + boost)}, ${Math.min(255, rgb[1] + boost)}, ${Math.min(255, rgb[2] + boost)})`;
+            ctx.beginPath();
+            ctx.roundRect(cx, ry, dotW, dotH, Math.min(dotW, dotH) * 0.45);
+            ctx.fill();
+          }
+
+          // Hasilkan percikan partikel melayang di atas puncak saat energi memuncak
+          if (val > 0.36 && Math.random() < 0.055 && state.particles.length < 110) {
+            state.particles.push({
+              x: cx + dotW * 0.5,
+              y: horizonY - activeRows * dotStepY - 4,
+              vx: (Math.random() - 0.5) * 32,
+              vy: -(18 + Math.random() * 48),
+              life: 0.65 + Math.random() * 0.75,
+              maxLife: 1.4,
+              size: 1.4 + Math.random() * 1.8,
+              rgb
+            });
+          }
+
+          // Pantulan cermin lantai bawah (halus memudar)
+          if (state.reflection > 0.01) {
+            ctx.shadowBlur = 0;
+            const reflRows = Math.min(activeRows, Math.floor(maxRows * 0.52));
+            for (let r = 0; r < reflRows; r++) {
+              const alpha = (1 - r / Math.max(1, reflRows)) * 0.3 * state.reflection;
+              if (alpha <= 0.015) break;
+              const ry = horizonY + 3 + r * dotStepY;
+              ctx.fillStyle = rgbStr(rgb, alpha);
+              ctx.beginPath();
+              ctx.roundRect(cx, ry, dotW, dotH, Math.min(dotW, dotH) * 0.4);
+              ctx.fill();
+            }
+          }
+        }
+
+        // Render & perbarui partikel percikan
+        ctx.shadowBlur = state.glow * 6;
+        for (let p = state.particles.length - 1; p >= 0; p--) {
+          const pt = state.particles[p];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vy += 26 * dt; // gravitasi lembut
+          pt.life -= dt;
+          if (pt.life <= 0) {
+            state.particles.splice(p, 1);
+            continue;
+          }
+          const a = clamp(pt.life / pt.maxLife, 0, 1);
+          ctx.shadowColor = rgbStr(pt.rgb, a);
+          ctx.fillStyle = `rgba(255,255,255,${a * 0.9})`;
+          ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+        }
+
+        ctx.shadowBlur = 0;
+
+        // Garis kilap tipis di cakrawala
+        const lineGrad = ctx.createLinearGradient(0, 0, w, 0);
+        lineGrad.addColorStop(0, rgbStr(samplePalette(1, [182, 100, 62]), 0.35));
+        lineGrad.addColorStop(0.5, rgbStr(centerCol, 0.72));
+        lineGrad.addColorStop(1, rgbStr(samplePalette(1, [182, 100, 62]), 0.35));
+        ctx.fillStyle = lineGrad;
+        ctx.fillRect(0, horizonY - 1, w, 1.8);
+      },
+
+      // ---------------------------------------------------------------------
+      // MODE 2: BALOK PELANGI (1000502159.jpg)
+      // 24 kolom balok besar bersegmen pelangi + pantulan lantai abu metalik
+      // ---------------------------------------------------------------------
+      balok(ctx, w, h) {
+        const horizonY = h * 0.54;
+
+        // Bagian atas hitam pekat
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, horizonY);
+
+        // Lantai akrilik gelap mengilap persis referensi 1000502159
+        const floorGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+        floorGrad.addColorStop(0, '#0a0a0c');
+        floorGrad.addColorStop(0.28, '#262629');
+        floorGrad.addColorStop(0.68, '#1a1a1c');
+        floorGrad.addColorStop(1, '#09090a');
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(0, horizonY, w, h - horizonY);
+
+        const cols = state.density === 'low' ? 18 : state.density === 'high' ? 32 : 24;
+        const marginX = w * 0.085;
+        const drawW = w - marginX * 2;
+        const slotW = drawW / cols;
+        const gapX = Math.max(2, slotW * 0.1);
+        const barW = slotW - gapX;
+
+        const maxRows = 14;
+        const maxBarH = h * 0.41;
+        const rowStep = maxBarH / maxRows;
+        const segGapY = Math.max(2, rowStep * 0.14);
+        const segH = rowStep - segGapY;
+
+        // Palet kolom eksak mengikuti 1000502159.jpg (ungu -> pink -> merah -> oranye -> kuning -> hijau -> cyan -> biru)
+        const exactHues = [278, 290, 305, 328, 348, 0, 8, 20, 32, 50, 56, 62, 68, 86, 118, 126, 134, 150, 186, 198, 212, 224, 238, 250];
+
+        ctx.shadowBlur = 0;
+        for (let i = 0; i < cols; i++) {
+          const norm = i / (cols - 1);
+          const binIdx = Math.min(state.bins.length - 1, Math.floor(Math.pow(norm, 1.05) * 90));
+          // Buat tinggi tetap terlihat dinamis merata antar kolom balok
+          const val = clamp(0.14 + state.bins[binIdx] * 0.88, 0.12, 1);
+          const activeRows = Math.max(2, Math.round(val * maxRows));
+
+          const hueIdx = Math.floor(norm * (exactHues.length - 1));
+          const hue = exactHues[hueIdx];
+          const rgb = samplePalette(norm, [hue, 96, hue > 45 && hue < 75 ? 58 : 52]);
+          const rgbHi = [Math.min(255, rgb[0] + 45), Math.min(255, rgb[1] + 45), Math.min(255, rgb[2] + 45)];
+          const x = marginX + i * slotW + gapX * 0.5;
+
+          // Balok atas
+          for (let r = 0; r < activeRows; r++) {
+            const y = horizonY - (r + 1) * rowStep;
+            const segGrad = ctx.createLinearGradient(x, y, x, y + segH);
+            segGrad.addColorStop(0, rgbStr(rgbHi, 1));
+            segGrad.addColorStop(1, rgbStr(rgb, 0.96));
+            ctx.fillStyle = segGrad;
+            ctx.fillRect(x, y, barW, segH);
+
+            // Pantulan bawah
+            if (state.reflection > 0.01) {
+              const reflAlpha = (0.34 - (r / maxRows) * 0.3) * state.reflection;
+              if (reflAlpha > 0.015) {
+                const ry = horizonY + 3 + r * rowStep;
+                ctx.fillStyle = rgbStr(rgb, reflAlpha);
+                ctx.fillRect(x, ry, barW, segH);
+              }
+            }
+          }
+        }
+      },
+
+      // ---------------------------------------------------------------------
+      // MODE 3: KONSOL 3D EQ31 (1000502158.jpg)
+      // 31 bar 3D bercahaya + panel miring brushed-metal berlabel 20 Hz–20 kHz
+      // ---------------------------------------------------------------------
+      konsol3d(ctx, w, h, dt) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+
+        // Gerakan orbit otomatis lembut bila tidak sedang didrag
+        if (!state.cam.dragging && state.autoOrbit) {
+          state.cam.targetKonsolYaw = -0.26 + Math.sin(state.time * 0.28) * 0.14;
+          state.cam.targetKonsolPitch = 0.15 + Math.cos(state.time * 0.22) * 0.04;
+        }
+        state.cam.konsolYaw = lerp(state.cam.konsolYaw, state.cam.targetKonsolYaw, clamp(dt * 6, 0, 1));
+        state.cam.konsolPitch = lerp(state.cam.konsolPitch, state.cam.targetKonsolPitch, clamp(dt * 6, 0, 1));
+
+        const yaw = state.cam.konsolYaw;
+        const pitch = state.cam.konsolPitch;
+        const fov = Math.min(w, h) * 1.15;
+        const camDist = 17.5;
+        const cx = w * 0.5;
+        const cy = h * 0.57;
+
+        const barCount = EQ31_LABELS.length; // 31 pita ISO standar
+        const totalWidth = 19.6;
+        const stepX = totalWidth / barCount;
+        const barWidth = stepX * 0.68;
+        const barDepth = 0.56;
+        const deckY = -1.6;
+        const deckH = 1.05;
+        const deckDepth = 1.85;
+
+        const p = (x, y, z) => project3D(x, y, z, yaw, pitch, fov, cx, cy, camDist);
+
+        // --- Render Konsol Logam Sikat (Brushed Metal Console Deck) ---
+        const xL = -totalWidth * 0.5 - 0.55;
+        const xR = totalWidth * 0.5 + 0.55;
+        const zF = deckDepth * 0.5;
+        const zB = -deckDepth * 0.5;
+
+        const deckTopFL = p(xL, deckY, zF);
+        const deckTopFR = p(xR, deckY, zF);
+        const deckTopBR = p(xR, deckY, zB);
+        const deckTopBL = p(xL, deckY, zB);
+
+        const deckBotFL = p(xL, deckY - deckH, zF + 0.22);
+        const deckBotFR = p(xR, deckY - deckH, zF + 0.22);
+
+        // Lapisan bawah / bibir platform logam
+        const baseFL = p(xL - 0.22, deckY - deckH - 0.25, zF + 0.48);
+        const baseFR = p(xR + 0.22, deckY - deckH - 0.25, zF + 0.48);
+        const baseTopFL = p(xL - 0.22, deckY - deckH + 0.05, zF + 0.48);
+        const baseTopFR = p(xR + 0.22, deckY - deckH + 0.05, zF + 0.48);
+
+        // Top face platform
+        ctx.fillStyle = '#1b1c1f';
+        ctx.beginPath();
+        ctx.moveTo(deckTopFL.x, deckTopFL.y);
+        ctx.lineTo(deckTopFR.x, deckTopFR.y);
+        ctx.lineTo(deckTopBR.x, deckTopBR.y);
+        ctx.lineTo(deckTopBL.x, deckTopBL.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Front panel label brushed-metal
+        const frontGrad = ctx.createLinearGradient(deckTopFL.x, deckTopFL.y, deckBotFL.x, deckBotFL.y);
+        frontGrad.addColorStop(0, '#3a3c40');
+        frontGrad.addColorStop(0.5, '#25262a');
+        frontGrad.addColorStop(1, '#141517');
+        ctx.fillStyle = frontGrad;
+        ctx.beginPath();
+        ctx.moveTo(deckTopFL.x, deckTopFL.y);
+        ctx.lineTo(deckTopFR.x, deckTopFR.y);
+        ctx.lineTo(deckBotFR.x, deckBotFR.y);
+        ctx.lineTo(deckBotFL.x, deckBotFL.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bibir logam paling depan
+        ctx.fillStyle = '#47494f';
+        ctx.beginPath();
+        ctx.moveTo(deckBotFL.x, deckBotFL.y);
+        ctx.lineTo(deckBotFR.x, deckBotFR.y);
+        ctx.lineTo(baseTopFR.x, baseTopFR.y);
+        ctx.lineTo(baseTopFL.x, baseTopFL.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#191a1d';
+        ctx.beginPath();
+        ctx.moveTo(baseTopFL.x, baseTopFL.y);
+        ctx.lineTo(baseTopFR.x, baseTopFR.y);
+        ctx.lineTo(baseFR.x, baseFR.y);
+        ctx.lineTo(baseFL.x, baseFL.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // --- Gambar Bar 3D Berurutan dari Belakang ke Depan (Painter's Algorithm) ---
+        const bars = [];
+        for (let i = 0; i < barCount; i++) {
+          const norm = i / (barCount - 1);
+          const xCenter = -totalWidth * 0.5 + (i + 0.5) * stepX;
+          const centerProj = p(xCenter, deckY, 0);
+          bars.push({ i, norm, xCenter, z: centerProj.z });
+        }
+        bars.sort((a, b) => b.z - a.z);
+
+        const maxWorldH = 6.2;
+
+        // Pre-pass: Pantulan cahaya berwarna pada permukaan atas dek logam
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const item of bars) {
+          const binIdx = Math.min(state.bins.length - 1, Math.floor(item.norm * 96));
+          const val = clamp(state.bins[binIdx] * 1.05, 0.06, 1);
+          const hue = lerp(8, 305, item.norm);
+          const rgb = samplePalette(item.norm, [hue, 100, 58]);
+          const pt = p(item.xCenter, deckY, 0);
+          const rad = Math.max(8, pt.s * 1.05);
+          const grd = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, rad);
+          grd.addColorStop(0, rgbStr(rgb, 0.25 + val * 0.35));
+          grd.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grd;
+          ctx.fillRect(pt.x - rad, pt.y - rad, rad * 2, rad * 2);
+        }
+        ctx.restore();
+
+        // Gambar balok-balok neon 3D
+        for (const item of bars) {
+          const { i, norm, xCenter } = item;
+          const binIdx = Math.min(state.bins.length - 1, Math.floor(norm * 96));
+          const val = clamp(state.bins[binIdx] * 1.06, 0.05, 1);
+          const barH = 0.25 + val * maxWorldH;
+
+          // Spektrum warna eksak 1000502158.jpg: merah-oranye -> kuning menyala -> hijau mint -> cyan -> biru -> ungu/magenta
+          const hue = norm < 0.22 ? lerp(10, 56, norm / 0.22)
+                    : norm < 0.55 ? lerp(56, 168, (norm - 0.22) / 0.33)
+                    : norm < 0.78 ? lerp(168, 222, (norm - 0.55) / 0.23)
+                    : lerp(222, 312, (norm - 0.78) / 0.22);
+          const rgb = samplePalette(norm, [hue, 100, 58]);
+          const core = [Math.min(255, rgb[0] + 145), Math.min(255, rgb[1] + 145), Math.min(255, rgb[2] + 145)];
+
+          const x0 = xCenter - barWidth * 0.5;
+          const x1 = xCenter + barWidth * 0.5;
+          const z0 = -barDepth * 0.5;
+          const z1 = barDepth * 0.5;
+          const y0 = deckY + 0.04;
+          const y1 = y0 + barH;
+
+          const fBL = p(x0, y0, z1), fBR = p(x1, y0, z1), fTR = p(x1, y1, z1), fTL = p(x0, y1, z1);
+          const bBL = p(x0, y0, z0), bBR = p(x1, y0, z0), bTR = p(x1, y1, z0), bTL = p(x0, y1, z0);
+
+          ctx.shadowBlur = state.glow * 24;
+          ctx.shadowColor = rgbStr(rgb, 0.95);
+
+          // Sisi samping kiri/kanan tergantung orientasi kamera
+          if (xCenter > 0 || yaw > 0) {
+            ctx.fillStyle = rgbStr(rgb, 0.85);
+            ctx.beginPath();
+            ctx.moveTo(bBL.x, bBL.y);
+            ctx.lineTo(fBL.x, fBL.y);
+            ctx.lineTo(fTL.x, fTL.y);
+            ctx.lineTo(bTL.x, bTL.y);
+            ctx.closePath();
+            ctx.fill();
+          }
+          if (xCenter <= 0 || yaw < 0) {
+            ctx.fillStyle = rgbStr(rgb, 0.85);
+            ctx.beginPath();
+            ctx.moveTo(fBR.x, fBR.y);
+            ctx.lineTo(bBR.x, bBR.y);
+            ctx.lineTo(bTR.x, bTR.y);
+            ctx.lineTo(fTR.x, fTR.y);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Tutup atas (top cap) putih terang
+          ctx.fillStyle = rgbStr(core, 0.98);
+          ctx.beginPath();
+          ctx.moveTo(fTL.x, fTL.y);
+          ctx.lineTo(fTR.x, fTR.y);
+          ctx.lineTo(bTR.x, bTR.y);
+          ctx.lineTo(bTL.x, bTL.y);
+          ctx.closePath();
+          ctx.fill();
+
+          // Muka depan neon menyala dengan inti putih-panas
+          const faceGrad = ctx.createLinearGradient(fBL.x, fBL.y, fTR.x, fTR.y);
+          faceGrad.addColorStop(0, rgbStr(rgb, 0.98));
+          faceGrad.addColorStop(0.5, rgbStr(core, 0.95));
+          faceGrad.addColorStop(1, rgbStr(rgb, 0.98));
+          ctx.fillStyle = faceGrad;
+          ctx.beginPath();
+          ctx.moveTo(fBL.x, fBL.y);
+          ctx.lineTo(fBR.x, fBR.y);
+          ctx.lineTo(fTR.x, fTR.y);
+          ctx.lineTo(fTL.x, fTL.y);
+          ctx.closePath();
+          ctx.fill();
+
+          // Label frekuensi pada panel depan konsol
+          ctx.shadowBlur = 0;
+          const lblCenter = p(xCenter, deckY - deckH * 0.45, zF + 0.11);
+          const lblNext = p(xCenter + 0.4, deckY - deckH * 0.45, zF + 0.11);
+          const angle = Math.atan2(lblNext.y - lblCenter.y, lblNext.x - lblCenter.x);
+          const fontPx = Math.max(6, Math.min(11, lblCenter.s * 0.19));
+
+          ctx.save();
+          ctx.translate(lblCenter.x, lblCenter.y);
+          ctx.rotate(angle);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = 'rgba(245, 245, 248, 0.92)';
+          ctx.font = `600 ${fontPx}px "Inter", sans-serif`;
+          ctx.fillText(EQ31_LABELS[i], 0, -fontPx * 0.42);
+          ctx.fillStyle = 'rgba(190, 195, 205, 0.68)';
+          ctx.font = `500 ${fontPx * 0.72}px "JetBrains Mono", monospace`;
+          ctx.fillText('Hz', 0, fontPx * 0.56);
+          ctx.restore();
+        }
+        ctx.shadowBlur = 0;
+      },
+
+      // ---------------------------------------------------------------------
+      // MODE 4: AURORA API (1000502164.jpg)
+      // Pilar cahaya kuning-oranye-magenta + partikel bokeh + pantulan hijau neon
+      // ---------------------------------------------------------------------
+      aurora(ctx, w, h, dt) {
+        const horizonY = h * 0.73;
+
+        // Langit ungu gelap dramatis
+        const skyGrad = ctx.createRadialGradient(w * 0.5, horizonY - h * 0.12, 0, w * 0.5, horizonY * 0.75, Math.max(w, h) * 0.75);
+        skyGrad.addColorStop(0, '#360a38');
+        skyGrad.addColorStop(0.45, '#190420');
+        skyGrad.addColorStop(1, '#040108');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, w, horizonY);
+
+        // Lantai air biru laut gelap
+        const seaGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+        seaGrad.addColorStop(0, '#041226');
+        seaGrad.addColorStop(0.4, '#03081a');
+        seaGrad.addColorStop(1, '#010208');
+        ctx.fillStyle = seaGrad;
+        ctx.fillRect(0, horizonY, w, h - horizonY);
+
+        const cols = state.density === 'low' ? 20 : state.density === 'high' ? 38 : 28;
+        const spanW = w * 0.72;
+        const startX = (w - spanW) * 0.5;
+        const colW = spanW / cols;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        for (let i = 0; i < cols; i++) {
+          const norm = i / (cols - 1);
+          const distCenter = Math.abs(norm - 0.5) * 2;
+          const binIdx = Math.min(state.bins.length - 1, Math.floor(distCenter * 60));
+          const env = 0.25 + 0.85 * Math.exp(-Math.pow(distCenter * 1.45, 2));
+          const val = clamp(state.bins[binIdx] * env * 1.15, 0.08, 1);
+
+          const x = startX + i * colW;
+          const barW = colW * 0.76;
+          const pillarH = h * (0.18 + val * 0.55);
+
+          // Pilar cahaya ke atas: kuning-putih menyala -> oranye -> magenta -> ungu transparan
+          const upGrad = ctx.createLinearGradient(0, horizonY, 0, horizonY - pillarH);
+          const topCol = samplePalette(0.82, [295, 78, 42]);
+          const midCol = samplePalette(0.45, [340, 95, 58]);
+          const lowCol = samplePalette(0.12, [48, 100, 72]);
+
+          upGrad.addColorStop(0, 'rgba(255, 255, 195, 0.96)');
+          upGrad.addColorStop(0.12, rgbStr(lowCol, 0.85));
+          upGrad.addColorStop(0.36, rgbStr(midCol, 0.55));
+          upGrad.addColorStop(0.75, rgbStr(topCol, 0.22));
+          upGrad.addColorStop(1, 'rgba(0,0,0,0)');
+
+          ctx.fillStyle = upGrad;
+          ctx.fillRect(x, horizonY - pillarH, barW, pillarH);
+
+          // Tambahan kilap inti kuning-putih panas di pangkal bawah
+          const coreH = pillarH * 0.34;
+          const coreGrad = ctx.createLinearGradient(0, horizonY, 0, horizonY - coreH);
+          coreGrad.addColorStop(0, 'rgba(255, 255, 210, 0.92)');
+          coreGrad.addColorStop(0.55, 'rgba(255, 210, 60, 0.35)');
+          coreGrad.addColorStop(1, 'rgba(255, 140, 0, 0)');
+          ctx.fillStyle = coreGrad;
+          ctx.fillRect(x + barW * 0.1, horizonY - coreH, barW * 0.8, coreH);
+
+          // Ikonik pantulan HIJAU NEON pada lantai air (persis 1000502164.jpg!)
+          if (state.reflection > 0.01) {
+            const reflH = (h - horizonY) * (0.28 + val * 0.72);
+            const greenGrad = ctx.createLinearGradient(0, horizonY, 0, horizonY + reflH);
+            const greenRgb = state.palette === 'default' ? [76, 255, 114] : samplePalette(0.15, [132, 100, 62]);
+            greenGrad.addColorStop(0, rgbStr(greenRgb, 0.9 * state.reflection));
+            greenGrad.addColorStop(0.35, rgbStr([0, 215, 85], 0.45 * state.reflection));
+            greenGrad.addColorStop(1, 'rgba(0, 40, 25, 0)');
+            ctx.fillStyle = greenGrad;
+            ctx.fillRect(x, horizonY + 1, barW, reflH);
+          }
+        }
+
+        // Partikel debu bokeh bercahaya melayang naik
+        for (const pt of auroraParticles) {
+          pt.y -= pt.vy * dt * (0.7 + state.beatValue * 1.8);
+          pt.x += pt.vx * dt;
+          if (pt.y < 0.02 || pt.x < 0 || pt.x > 1) {
+            pt.y = 0.72;
+            pt.x = 0.14 + Math.random() * 0.72;
+          }
+          const px = pt.x * w;
+          const py = pt.y * horizonY;
+          ctx.fillStyle = `hsla(${pt.hue}, 100%, 82%, ${pt.alpha * (0.5 + state.bassEnergy * 0.5)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Pantulan halus partikel di lantai hijau
+          if (state.reflection > 0.05 && pt.y > 0.48) {
+            const ry = horizonY + (horizonY - py) * 0.55;
+            ctx.fillStyle = `rgba(90, 255, 140, ${pt.alpha * 0.25 * state.reflection})`;
+            ctx.beginPath();
+            ctx.arc(px, ry, pt.r * 0.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Garis cakrawala bercahaya tajam (merah-oranye di sisi luar, putih-kuning di tengah)
+        const horGrad = ctx.createLinearGradient(0, 0, w, 0);
+        horGrad.addColorStop(0, '#ff1744');
+        horGrad.addColorStop(0.2, '#ff6d00');
+        horGrad.addColorStop(0.5, '#ffffcc');
+        horGrad.addColorStop(0.8, '#ff6d00');
+        horGrad.addColorStop(1, '#ff1744');
+        ctx.shadowBlur = state.glow * 18;
+        ctx.shadowColor = '#ffaa00';
+        ctx.fillStyle = horGrad;
+        ctx.fillRect(0, horizonY - 1.6, w, 3.2);
+
+        ctx.restore();
+        ctx.shadowBlur = 0;
+      },
+
+      // ---------------------------------------------------------------------
+      // MODE 5: GANDA PELANGI (1000502157.jpg)
+      // Dua spektrum pelangi kembar penuh dengan jejak sinar vertikal ke atas
+      // ---------------------------------------------------------------------
+      ganda(ctx, w, h) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+
+        const horizonY = h * 0.51;
+        const colsPerSide = state.density === 'low' ? 32 : state.density === 'high' ? 60 : 46;
+        const totalCols = colsPerSide * 2;
+        const slotW = w / totalCols;
+        const gapX = Math.max(1.5, slotW * 0.24);
+        const barW = Math.max(1.8, slotW - gapX);
+
+        const segH = Math.max(2.2, h * 0.0052);
+        const segGap = Math.max(1.4, segH * 0.45);
+        const segStep = segH + segGap;
+        const maxSolidH = h * 0.26;
+        const maxRows = Math.floor(maxSolidH / segStep);
+
+        ctx.save();
+        for (let i = 0; i < totalCols; i++) {
+          const isRight = i >= colsPerSide;
+          const localIdx = isRight ? i - colsPerSide : i;
+          const norm = localIdx / (colsPerSide - 1); // 0..1 diulang dua kali penuh!
+
+          // Petakan frekuensi rendah-ke-tinggi secara halus dan bervariasi antara kiri/kanan
+          const binIdx = Math.min(state.bins.length - 1, Math.floor(norm * 88 + (isRight ? 2 : 0)));
+          const waveBump = 0.72 + 0.28 * Math.sin(norm * Math.PI * 2 + state.time * 2.2 + (isRight ? 1.2 : 0));
+          const val = clamp(state.bins[binIdx] * waveBump * 1.08, 0.05, 1);
+          const peakVal = clamp(state.peaks[binIdx] * waveBump * 1.08, val, 1);
+
+          // Warna pelangi persis 1000502157.jpg: Merah -> Kuning -> Hijau -> Cyan -> Biru -> Ungu -> Magenta
+          const hue = norm * 315;
+          const rgb = samplePalette(norm, [hue, 100, 56]);
+          const x = i * slotW + gapX * 0.5;
+
+          // Jejak Sinar Vertikal Memudar Jauh ke Atas (Ghost Rays khas gambar!)
+          const trailH = (0.28 + peakVal * 0.85) * h * 0.48;
+          ctx.globalCompositeOperation = 'lighter';
+          const rayGrad = ctx.createLinearGradient(0, horizonY, 0, horizonY - trailH);
+          rayGrad.addColorStop(0, rgbStr(rgb, 0.52 * state.glow));
+          rayGrad.addColorStop(0.35, rgbStr(rgb, 0.25 * state.glow));
+          rayGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = rayGrad;
+          ctx.fillRect(x, horizonY - trailH, barW, trailH);
+
+          // Balok segmen tipis tajam
+          ctx.globalCompositeOperation = 'source-over';
+          const activeRows = Math.max(2, Math.round(val * maxRows));
+          for (let r = 0; r < activeRows; r++) {
+            const ry = horizonY - (r + 1) * segStep;
+            const lumBoost = (1 - r / maxRows) * 55;
+            ctx.fillStyle = `rgb(${Math.min(255, rgb[0] + lumBoost)}, ${Math.min(255, rgb[1] + lumBoost)}, ${Math.min(255, rgb[2] + lumBoost)})`;
+            ctx.fillRect(x, ry, barW, segH);
+
+            // Pantulan bersegmen tajam di bawah cakrawala
+            if (state.reflection > 0.01) {
+              const reflAlpha = (1 - r / Math.max(1, activeRows)) * 0.42 * state.reflection;
+              const downY = horizonY + 2 + r * segStep;
+              ctx.fillStyle = rgbStr(rgb, reflAlpha);
+              ctx.fillRect(x, downY, barW, segH);
+            }
+          }
+        }
+        ctx.restore();
+      },
+
+      // ---------------------------------------------------------------------
+      // MODE 6: CAKRAM 3D (1000502151.jpg)
+      // Spektrum piringan radial 3D pelangi dengan riwayat gelombang & rotasi
+      // ---------------------------------------------------------------------
+      cakram3d(ctx, w, h, dt) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+
+        if (!state.cam.dragging && state.autoOrbit) {
+          state.cam.cakramYaw += dt * 0.12;
+        }
+        state.cam.cakramPitch = lerp(state.cam.cakramPitch, state.cam.targetCakramPitch, clamp(dt * 6, 0, 1));
+
+        const yaw = state.cam.cakramYaw;
+        const pitch = state.cam.cakramPitch;
+        const fov = Math.min(w, h) * 1.35;
+        const camDist = 14.5;
+        const cx = w * 0.5;
+        const cy = h * 0.54;
+
+        const spokes = state.density === 'low' ? 72 : state.density === 'high' ? 132 : 108;
+        const rIn = 1.65;
+        const rOut = 6.2;
+
+        const p = (x, y, z) => project3D(x, y, z, yaw, pitch, fov, cx, cy, camDist);
+
+        // Urutkan jari-jari dari belakang ke depan untuk kedalaman 3D sempurna
+        const items = [];
+        for (let i = 0; i < spokes; i++) {
+          const theta = (i / spokes) * Math.PI * 2;
+          const midPt = p(Math.cos(theta) * (rIn + 0.8), 0, Math.sin(theta) * (rIn + 0.8));
+          items.push({ i, theta, z: midPt.z });
+        }
+        items.sort((a, b) => b.z - a.z);
+
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        for (const { i, theta } of items) {
+          const norm = i / spokes;
+          // Simetris agar tidak ada patahan tajam di sudut 0 / 360 derajat
+          const symNorm = norm <= 0.5 ? norm * 2 : (1 - norm) * 2;
+          const binIdx = Math.min(state.bins.length - 1, Math.floor(symNorm * 86));
+
+          // Palet lingkaran penuh persis 1000502151.jpg
+          const hue = (norm * 360 + 25) % 360;
+          const rgb = samplePalette(norm, [hue, 100, 56]);
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          // 1) Garis jari-jari datar menjulur keluar (rim luar)
+          const pInner = p(cosT * rIn, 0, sinT * rIn);
+          const pOuter = p(cosT * rOut, 0, sinT * rOut);
+
+          ctx.strokeStyle = rgbStr(rgb, 0.85);
+          ctx.lineWidth = Math.max(1.1, pInner.s * 0.022);
+          ctx.beginPath();
+          ctx.moveTo(pInner.x, pInner.y);
+          ctx.lineTo(pOuter.x, pOuter.y);
+          ctx.stroke();
+
+          // 2) Pita gelombang vertikal bergerigi berdiri di atas cincin dalam (efek gunung 3D)
+          const wavePts = [];
+          const peakBase = p(cosT * rIn, 0, sinT * rIn);
+          wavePts.push(peakBase);
+
+          for (let hIdx = 0; hIdx < DISC_HISTORY_LEN; hIdx++) {
+            const frac = (hIdx + 1) / (DISC_HISTORY_LEN + 2);
+            const radius = rIn + frac * (rOut - rIn) * 0.42;
+            const ringAmp = state.historyRings[hIdx][binIdx];
+            // Buat tonjolan paling tinggi tajam di cincin utama bagian dalam
+            const spikeMask = Math.exp(-Math.pow((frac - 0.14) * 3.8, 2));
+            const height = ringAmp * spikeMask * 2.95 + (ringAmp > 0.55 && hIdx === 0 ? 0.3 : 0);
+            wavePts.push(p(cosT * radius, height, sinT * radius));
+          }
+
+          // Isi siluet pita segitiga halus agar terlihat kokoh seperti 1000502151.jpg
+          ctx.fillStyle = rgbStr(rgb, 0.88);
+          ctx.beginPath();
+          ctx.moveTo(wavePts[0].x, wavePts[0].y);
+          for (let k = 1; k < wavePts.length; k++) {
+            ctx.lineTo(wavePts[k].x, wavePts[k].y);
+          }
+          const pEndFlat = p(cosT * (rIn + (rOut - rIn) * 0.42), 0, sinT * (rIn + (rOut - rIn) * 0.42));
+          ctx.lineTo(pEndFlat.x, pEndFlat.y);
+          ctx.closePath();
+          ctx.fill();
+
+          // Highlight tipis pada puncak pita
+          if (state.glow > 0.1) {
+            ctx.strokeStyle = `rgba(255,255,255,${0.25 * Math.min(1, state.glow)})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(wavePts[0].x, wavePts[0].y);
+            for (let k = 1; k < Math.min(4, wavePts.length); k++) {
+              ctx.lineTo(wavePts[k].x, wavePts[k].y);
+            }
+            ctx.stroke();
+          }
+        }
+      },
+
+      // ---------------------------------------------------------------------
+      // MODE 7: KAPSUL NEON (1000502156.jpg)
+      // Bar vertikal kapsul tebal dengan gradasi hijau -> biru -> ungu -> pink -> merah
+      // ---------------------------------------------------------------------
+      kapsul(ctx, w, h) {
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(0, 0, w, h);
+
+        const cols = state.density === 'low' ? 28 : state.density === 'high' ? 54 : 40;
+        const slotW = w / cols;
+        const gapX = Math.max(4, slotW * 0.28);
+        const barW = Math.max(4, slotW - gapX);
+        const maxBarH = h * 0.72;
+
+        ctx.shadowBlur = state.glow * 14;
+
+        for (let i = 0; i < cols; i++) {
+          const norm = i / (cols - 1);
+          const binIdx = Math.min(state.bins.length - 1, Math.floor(norm * 88));
+          const val = clamp(0.14 + state.bins[binIdx] * 0.88, 0.12, 1);
+          const barH = Math.max(barW, val * maxBarH);
+          const x = i * slotW + gapX * 0.5;
+          const y = h - barH;
+
+          // Transisi warna modern eksak 1000502156.jpg:
+          // Hijau neon -> Cyan/Biru langit -> Indigo/Ungu -> Hot Pink/Magenta -> Oranye kemerahan
+          const hue = norm < 0.22 ? lerp(118, 178, norm / 0.22)
+                    : norm < 0.48 ? lerp(178, 224, (norm - 0.22) / 0.26)
+                    : norm < 0.72 ? lerp(224, 290, (norm - 0.48) / 0.24)
+                    : lerp(290, 355, (norm - 0.72) / 0.28);
+
+          const rgb = samplePalette(norm, [hue, 98, 56]);
+          const rgbTop = [Math.min(255, rgb[0] + 45), Math.min(255, rgb[1] + 45), Math.min(255, rgb[2] + 45)];
+
+          const barGrad = ctx.createLinearGradient(x, y, x, h);
+          barGrad.addColorStop(0, rgbStr(rgbTop, 1));
+          barGrad.addColorStop(0.55, rgbStr(rgb, 1));
+          barGrad.addColorStop(1, rgbStr(rgb, 0.72));
+
+          ctx.shadowColor = rgbStr(rgb, 0.65);
+          ctx.fillStyle = barGrad;
+
+          const rad = barW * 0.45;
+          ctx.beginPath();
+          ctx.roundRect(x, y, barW, barH + rad, [rad, rad, 0, 0]);
+          ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+      },
+
+      // ---------------------------------------------------------------------
+      // MODE 8: GELOMBANG GRID (1000502155.jpg)
+      // Garis kisi osiloskop gelap bercahaya + gelombang simetris kapsul pelangi
+      // ---------------------------------------------------------------------
+      gridwave(ctx, w, h) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+
+        const midY = h * 0.5;
+        const gridSize = Math.max(24, Math.min(44, Math.round(w / 32)));
+
+        // Cahaya backlight ambien warna-warni di balik kisi (persis 1000502155.jpg)
+        ctx.save();
+        const zones = [
+          { x: 0.08, hsl: [52, 95, 42] },
+          { x: 0.32, hsl: [302, 95, 45] },
+          { x: 0.62, hsl: [125, 95, 40] },
+          { x: 0.90, hsl: [215, 95, 42] }
+        ];
+        zones.forEach((z, idx) => {
+          const rgb = samplePalette(idx / 3, z.hsl);
+          const rad = Math.max(w, h) * 0.36;
+          const g = ctx.createRadialGradient(w * z.x, midY, 0, w * z.x, midY, rad);
+          g.addColorStop(0, rgbStr(rgb, 0.16 + state.bassEnergy * 0.12));
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+        });
+
+        // Gambar kisi (grid) persegi tipis
+        ctx.strokeStyle = 'rgba(130, 145, 130, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let gx = (w * 0.5) % gridSize; gx < w; gx += gridSize) {
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, h);
+        }
+        for (let gy = (h * 0.5) % gridSize; gy < h; gy += gridSize) {
+          ctx.moveTo(0, gy);
+          ctx.lineTo(w, gy);
+        }
+        ctx.stroke();
+
+        // Vignette hitam lembut agar grid memudar di keempat sudut
+        const vig = ctx.createRadialGradient(w * 0.5, midY, w * 0.12, w * 0.5, midY, Math.max(w, h) * 0.64);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(0.7, 'rgba(0,0,0,0.45)');
+        vig.addColorStop(1, 'rgba(0,0,0,0.96)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+
+        // Garis gelombang kapsul vertikal simetris atas-bawah
+        const cols = state.density === 'low' ? 54 : state.density === 'high' ? 104 : 76;
+        const marginX = w * 0.025;
+        const drawW = w - marginX * 2;
+        const slotW = drawW / cols;
+        const barW = clamp(slotW * 0.36, 2.2, 5.5);
+        const maxHalfH = h * 0.39;
+
+        // Warna eksak: Kuning -> Merah muda/Magenta -> Hijau limau -> Cyan -> Biru royal
+        ctx.shadowBlur = state.glow * 14;
+        for (let i = 0; i < cols; i++) {
+          const norm = i / (cols - 1);
+          const binIdx = Math.min(state.bins.length - 1, Math.floor(Math.abs(Math.sin(norm * Math.PI * 2.5)) * 75));
+          const waveAmp = Math.abs(state.wave[i % state.wave.length]);
+          const combined = clamp(state.bins[binIdx] * 0.68 + waveAmp * 0.62, 0.02, 1);
+
+          // Variasi irama tajam seperti audio track sungguhan (meninggalkan titik kecil di celah sunyi)
+          const gate = (Math.sin(i * 1.45 + state.time * 3.1) * 0.5 + 0.5);
+          const halfH = Math.max(barW * 0.5, combined * (0.28 + gate * 0.85) * maxHalfH);
+
+          const hue = norm < 0.14 ? lerp(58, 35, norm / 0.14)
+                    : norm < 0.38 ? lerp(348, 295, (norm - 0.14) / 0.24)
+                    : norm < 0.52 ? lerp(295, 130, (norm - 0.38) / 0.14)
+                    : norm < 0.78 ? lerp(128, 178, (norm - 0.52) / 0.26)
+                    : lerp(188, 232, (norm - 0.78) / 0.22);
+
+          const rgb = samplePalette(norm, [hue, 98, 60]);
+          const x = marginX + i * slotW + (slotW - barW) * 0.5;
+          const y = midY - halfH;
+
+          ctx.shadowColor = rgbStr(rgb, 0.9);
+          ctx.fillStyle = rgbStr(rgb, 0.96);
+          ctx.beginPath();
+          ctx.roundRect(x, y, barW, halfH * 2, barW * 0.5);
+          ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+      }
+    };
+
+    // -----------------------------------------------------------------------
+    // 6. LOOP ANIMASI UTAMA & UKURAN KANVAS RESPONSIF (HIGH-DPI)
+    // -----------------------------------------------------------------------
+    const canvas = document.getElementById('visualizerCanvas');
+    const ctx = canvas.getContext('2d');
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    let lastTimestamp = 0;
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
+      canvas.style.width = `${viewW}px`;
+      canvas.style.height = `${viewH}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    function animate(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+      state.time += dt;
+
+      // Update spektrum FFT / simulasi
+      audioEngine.updateData(dt);
+
+      // Pergantian mode otomatis jika aktif
+      if (state.autoCycle && state.time - state.lastCycleTime >= 12) {
+        state.lastCycleTime = state.time;
+        setMode((state.modeIndex + 1) % MODES.length, false);
+      }
+
+      // Auto-hide HUD bila diaktifkan & mouse diam 5 detik
+      if (state.autoHide && !state.hudHidden && Date.now() - state.lastMouseMove > 5000) {
+        toggleHUDVisibility(true);
+      }
+
+      // Terapkan hentakan zoom kamera halus jika Beat Pulse menyala
+      ctx.save();
+      if (state.beatPulse && state.beatValue > 0.01) {
+        const zoom = 1 + state.beatValue * 0.024;
+        ctx.translate(viewW * 0.5, viewH * 0.5);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-viewW * 0.5, -viewH * 0.5);
+      }
+
+      // Render mode terpilih
+      const mode = MODES[state.modeIndex];
+      try {
+        Renderers[mode.id](ctx, viewW, viewH, dt);
+      } catch (err) {
+        console.error('Kesalahan render visualizer:', err);
+      }
+      ctx.restore();
+
+      // Update indikator waktu jika sedang memutar file audio
+      if (state.source === 'file' && !isNaN(audioPlayer.duration) && audioPlayer.duration > 0) {
+        const seekSlider = document.getElementById('seekSlider');
+        if (!seekSlider.matches(':active')) {
+          seekSlider.value = (audioPlayer.currentTime / audioPlayer.duration) * 100;
+        }
+        document.getElementById('trackTime').textContent = `${formatTime(audioPlayer.currentTime)} / ${formatTime(audioPlayer.duration)}`;
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. PEREKAM VIDEO (MediaRecorder) & TANGKAPAN LAYAR (PNG)
+    // -----------------------------------------------------------------------
+    let mediaRecorder = null;
+    let recordedChunks = [];
+
+    function takeSnapshot() {
+      try {
+        const link = document.createElement('a');
+        const modeId = MODES[state.modeIndex].id;
+        link.download = `SonicVision-${modeId}-${Date.now()}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('Tangkapan layar PNG berhasil disimpan!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal menyimpan gambar.', 'error');
+      }
+    }
+
+    function toggleRecording() {
+      const dot = document.getElementById('recDot');
+      const label = document.getElementById('recLabel');
+
+      if (state.isRecording && mediaRecorder) {
+        mediaRecorder.stop();
+        return;
+      }
+
+      if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+        showToast('Perekaman video tidak didukung di browser ini.', 'error');
+        return;
+      }
+
+      try {
+        const videoStream = canvas.captureStream(30);
+        const tracks = [...videoStream.getVideoTracks()];
+
+        // Gabungkan trek audio jika sedang aktif memutar beat/file/mic
+        if (audioEngine.destNode && (state.source === 'demo' || state.source === 'file' || state.source === 'mic')) {
+          tracks.push(...audioEngine.destNode.stream.getAudioTracks());
+        }
+
+        const combinedStream = new MediaStream(tracks);
+        const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+          ? 'video/webm;codecs=vp9,opus'
+          : MediaRecorder.isTypeSupported('video/webm')
+          ? 'video/webm'
+          : '';
+
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(combinedStream, mime ? { mimeType: mime } : undefined);
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          state.isRecording = false;
+          dot.classList.remove('rec-dot');
+          label.textContent = 'Rekam';
+          const blob = new Blob(recordedChunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `SonicVision-${MODES[state.modeIndex].id}-${Date.now()}.webm`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          showToast('Video WebM selesai direkam & diunduh!', 'success');
+        };
+
+        mediaRecorder.start();
+        state.isRecording = true;
+        dot.classList.add('rec-dot');
+        label.textContent = 'Berhenti';
+        showToast('Merekam visualizer... klik lagi untuk berhenti.', 'info');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal memulai perekaman video.', 'error');
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 8. TOAST NOTIFIKASI & MANAJEMEN UI
+    // -----------------------------------------------------------------------
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const borderClass =
+        type === 'success' ? 'border-emerald-400/45 text-emerald-100'
+        : type === 'error' ? 'border-rose-400/50 text-rose-100'
+        : 'border-white/15 text-zinc-100';
+
+      el.className = `glass-panel rounded-full px-4 py-2 text-xs font-medium shadow-xl border ${borderClass} transition-all duration-300 opacity-0 -translate-y-2`;
+      el.textContent = msg;
+      container.appendChild(el);
+
+      requestAnimationFrame(() => {
+        el.classList.remove('opacity-0', '-translate-y-2');
+      });
+
+      setTimeout(() => {
+        el.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function buildModeSelector() {
+      const container = document.getElementById('modeSelector');
+      container.innerHTML = MODES.map((m, idx) => `
+        <button
+          data-mode="${idx}"
+          class="mode-btn glass-card shrink-0 flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left ${idx === state.modeIndex ? 'active' : ''}"
+        >
+          <div class="shrink-0 overflow-hidden rounded-md ring-1 ring-white/10">${m.icon}</div>
+          <div class="pr-1">
+            <div class="text-[11px] font-semibold leading-tight text-white flex items-center gap-1">
+              <span>${idx + 1}. ${m.name}</span>
+              ${m.is3D ? '<span class="rounded bg-cyan-500/20 px-1 py-0.2 text-[9px] text-cyan-300">3D</span>' : ''}
+            </div>
+            <div class="text-[10px] text-zinc-400 leading-tight">${m.subtitle}</div>
+          </div>
+        </button>
+      `).join('');
+
+      container.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setMode(parseInt(btn.dataset.mode, 10), true);
+        });
+      });
+    }
+
+    function buildPaletteSelector() {
+      const grid = document.getElementById('paletteGrid');
+      grid.innerHTML = PALETTES.map((p) => `
+        <button data-palette="${p.id}" class="palette-btn glass-card flex items-center gap-2 rounded-lg p-2 text-left ${p.id === state.palette ? 'active' : ''}">
+          <span class="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-white/30" style="background:${p.swatch}"></span>
+          <span class="truncate text-[11px] font-medium text-zinc-100">${p.label}</span>
+        </button>
+      `).join('');
+
+      grid.querySelectorAll('.palette-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.palette = btn.dataset.palette;
+          grid.querySelectorAll('.palette-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+        });
+      });
+    }
+
+    let hintTimeout = null;
+    function setMode(idx, userTriggered = true) {
+      state.modeIndex = idx;
+      if (userTriggered) state.lastCycleTime = state.time;
+      const mode = MODES[idx];
+
+      document.getElementById('activeModeName').textContent = `${mode.name} · ${mode.subtitle}`;
+      document.querySelectorAll('.mode-btn').forEach((btn, i) => {
+        btn.classList.toggle('active', i === idx);
+        if (i === idx && userTriggered) {
+          btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+      });
+
+      // Tampilkan kontrol 3D khusus pada mode Konsol 3D & Cakram 3D
+      const resetBtn = document.getElementById('btnReset3D');
+      const hint3D = document.getElementById('hint3D');
+      canvas.style.cursor = mode.is3D ? 'grab' : 'default';
+
+      if (mode.is3D) {
+        resetBtn.classList.remove('hidden');
+        resetBtn.classList.add('flex');
+        hint3D.classList.remove('hidden');
+        if (hintTimeout) clearTimeout(hintTimeout);
+        hintTimeout = setTimeout(() => hint3D.classList.add('hidden'), 3600);
+      } else {
+        resetBtn.classList.add('hidden');
+        resetBtn.classList.remove('flex');
+        hint3D.classList.add('hidden');
+      }
+    }
+
+    function updateSourceUI() {
+      document.querySelectorAll('.source-btn').forEach((btn) => {
+        const active = btn.dataset.source === state.source;
+        btn.className = `source-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium transition flex items-center gap-1.5 border ${
+          active
+            ? 'bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/45'
+            : 'text-zinc-300 hover:bg-white/10 border-transparent'
+        }`;
+      });
+
+      const badge = document.getElementById('statusBadge');
+      const title = document.getElementById('trackTitle');
+      const time = document.getElementById('trackTime');
+      const seek = document.getElementById('seekSlider');
+
+      if (state.source === 'sim') {
+        badge.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>Simulasi`;
+        title.textContent = 'Mode Simulasi Spektrum';
+        time.textContent = 'AUTO';
+        seek.disabled = true;
+        seek.value = 0;
+        seek.classList.add('opacity-45', 'cursor-not-allowed');
+      } else if (state.source === 'demo') {
+        badge.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-cyan-400"></span>Synth Demo`;
+        title.textContent = 'Beat Elektronik Bawaan · 124 BPM';
+        time.textContent = 'LIVE';
+        seek.disabled = true;
+        seek.value = 50;
+        seek.classList.add('opacity-45', 'cursor-not-allowed');
+      } else if (state.source === 'mic') {
+        badge.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span>Mic Aktif`;
+        title.textContent = 'Input Mikrofon Langsung';
+        time.textContent = 'LIVE';
+        seek.disabled = true;
+        seek.value = 0;
+        seek.classList.add('opacity-45', 'cursor-not-allowed');
+      } else if (state.source === 'file') {
+        badge.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-fuchsia-400"></span>File Lokal`;
+        seek.disabled = false;
+        seek.classList.remove('opacity-45', 'cursor-not-allowed');
+      }
+
+      updatePlayPauseIcons();
+    }
+
+    function updatePlayPauseIcons() {
+      document.getElementById('iconPause').classList.toggle('hidden', !state.isPlaying);
+      document.getElementById('iconPlay').classList.toggle('hidden', state.isPlaying);
+    }
+
+    function togglePlayPause() {
+      state.isPlaying = !state.isPlaying;
+      if (state.source === 'file') {
+        if (state.isPlaying) {
+          audioEngine.ensureContext();
+          audioPlayer.play().catch(() => {});
+        } else {
+          audioPlayer.pause();
+        }
+      } else if (state.source === 'demo' && state.isPlaying) {
+        audioEngine.ensureContext();
+      }
+      updatePlayPauseIcons();
+    }
+
+    function toggleHUDVisibility(hide) {
+      state.hudHidden = hide;
+      document.getElementById('hudTop').classList.toggle('hud-hidden-top', hide);
+      document.getElementById('hudBottom').classList.toggle('hud-hidden-bottom', hide);
+      const showBtn = document.getElementById('btnShowHUD');
+      showBtn.classList.toggle('hidden', !hide);
+      showBtn.classList.toggle('flex', hide);
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {
+          showToast('Layar penuh tidak diizinkan oleh browser.', 'info');
+        });
+      } else {
+        document.exitFullscreen?.();
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 9. EVENT LISTENERS (MOUSE, SENTUH, DRAG-DROP, KEYBOARD)
+    // -----------------------------------------------------------------------
+    function bindEvents() {
+      // Tombol sumber audio
+      document.querySelectorAll('.source-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const src = btn.dataset.source;
+          if (src === 'sim') {
+            audioEngine.reconnectOutput();
+            audioEngine.startSimulation();
+          } else if (src === 'demo') {
+            audioEngine.reconnectOutput();
+            audioEngine.startDemoBeat();
+          } else if (src === 'mic') {
+            audioEngine.startMic();
+          }
+        });
+      });
+
+      // Upload file audio
+      const fileInput = document.getElementById('audioFileInput');
+      document.getElementById('btnUploadTrigger').addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) {
+          audioEngine.reconnectOutput();
+          audioEngine.loadFile(file);
+        }
+        fileInput.value = '';
+      });
+
+      // Seret & lepas file audio langsung ke layar visualizer
+      const dropOverlay = document.getElementById('dropOverlay');
+      window.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropOverlay.classList.remove('hidden');
+        dropOverlay.classList.add('flex');
+      });
+      dropOverlay.addEventListener('dragleave', (e) => {
+        if (e.target === dropOverlay) {
+          dropOverlay.classList.add('hidden');
+          dropOverlay.classList.remove('flex');
+        }
+      });
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropOverlay.classList.add('hidden');
+        dropOverlay.classList.remove('flex');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) {
+          audioEngine.reconnectOutput();
+          audioEngine.loadFile(file);
+        }
+      });
+
+      // Pemutar & seek bar
+      document.getElementById('btnPlayPause').addEventListener('click', togglePlayPause);
+      document.getElementById('seekSlider').addEventListener('input', (e) => {
+        if (state.source === 'file' && audioPlayer.duration > 0) {
+          audioPlayer.currentTime = (parseFloat(e.target.value) / 100) * audioPlayer.duration;
+        }
+      });
+
+      // Volume & Mute
+      document.getElementById('volumeSlider').addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        audioEngine.setVolume(v);
+        if (v > 0 && state.muted) {
+          audioEngine.setMuted(false);
+          document.getElementById('iconVolOn').classList.remove('hidden');
+          document.getElementById('iconVolOff').classList.add('hidden');
+        }
+      });
+      document.getElementById('btnMute').addEventListener('click', () => {
+        const m = !state.muted;
+        audioEngine.setMuted(m);
+        document.getElementById('iconVolOn').classList.toggle('hidden', m);
+        document.getElementById('iconVolOff').classList.toggle('hidden', !m);
+      });
+
+      // Aksi Header
+      document.getElementById('btnSnapshot').addEventListener('click', takeSnapshot);
+      document.getElementById('btnRecord').addEventListener('click', toggleRecording);
+      document.getElementById('btnFullscreen').addEventListener('click', toggleFullscreen);
+      document.getElementById('btnToggleHUD').addEventListener('click', () => toggleHUDVisibility(true));
+      document.getElementById('btnShowHUD').addEventListener('click', () => toggleHUDVisibility(false));
+
+      document.getElementById('btnReset3D').addEventListener('click', () => {
+        state.cam.targetKonsolYaw = -0.26;
+        state.cam.targetKonsolPitch = 0.14;
+        state.cam.targetCakramPitch = 0.44;
+        state.cam.cakramYaw = 0;
+        showToast('Sudut kamera 3D direset.', 'info');
+      });
+
+      document.addEventListener('fullscreenchange', () => {
+        const isFS = !!document.fullscreenElement;
+        document.getElementById('fsIconOpen').classList.toggle('hidden', isFS);
+        document.getElementById('fsIconClose').classList.toggle('hidden', !isFS);
+      });
+
+      // Drawer Pengaturan
+      const drawer = document.getElementById('settingsDrawer');
+      document.getElementById('btnSettings').addEventListener('click', () => drawer.classList.remove('translate-x-full'));
+      document.getElementById('btnCloseSettings').addEventListener('click', () => drawer.classList.add('translate-x-full'));
+
+      document.getElementById('optSensitivity').addEventListener('input', (e) => {
+        state.sensitivity = parseFloat(e.target.value);
+        document.getElementById('valSensitivity').textContent = `${state.sensitivity.toFixed(2)}x`;
+      });
+      document.getElementById('optSmoothing').addEventListener('input', (e) => {
+        state.smoothing = parseFloat(e.target.value);
+        document.getElementById('valSmoothing').textContent = state.smoothing.toFixed(2);
+      });
+      document.getElementById('optGlow').addEventListener('input', (e) => {
+        state.glow = parseFloat(e.target.value);
+        document.getElementById('valGlow').textContent = `${Math.round(state.glow * 100)}%`;
+      });
+      document.getElementById('optReflection').addEventListener('input', (e) => {
+        state.reflection = parseFloat(e.target.value);
+        document.getElementById('valReflection').textContent = `${Math.round(state.reflection * 100)}%`;
+      });
+
+      document.querySelectorAll('.density-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.density = btn.dataset.density;
+          document.querySelectorAll('.density-btn').forEach((b) => {
+            b.classList.remove('active', 'text-white');
+            b.classList.add('text-zinc-300');
+          });
+          btn.classList.add('active', 'text-white');
+          btn.classList.remove('text-zinc-300');
+        });
+      });
+
+      document.getElementById('optBeatPulse').addEventListener('change', (e) => { state.beatPulse = e.target.checked; });
+      document.getElementById('optAutoOrbit').addEventListener('change', (e) => { state.autoOrbit = e.target.checked; });
+      document.getElementById('optAutoCycle').addEventListener('change', (e) => {
+        state.autoCycle = e.target.checked;
+        state.lastCycleTime = state.time;
+      });
+      document.getElementById('optAutoHide').addEventListener('change', (e) => {
+        state.autoHide = e.target.checked;
+        state.lastMouseMove = Date.now();
+      });
+
+      // Deteksi pergerakan mouse untuk Auto-Hide HUD
+      window.addEventListener('pointermove', () => {
+        state.lastMouseMove = Date.now();
+        if (state.autoHide && state.hudHidden) {
+          toggleHUDVisibility(false);
+        }
+      });
+
+      // Interaksi Drag / Geser untuk memutar sudut kamera di mode 3D
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!MODES[state.modeIndex].is3D) return;
+        state.cam.dragging = true;
+        state.cam.lastX = e.clientX;
+        state.cam.lastY = e.clientY;
+        canvas.style.cursor = 'grabbing';
+        canvas.setPointerCapture?.(e.pointerId);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!state.cam.dragging) return;
+        const dx = e.clientX - state.cam.lastX;
+        const dy = e.clientY - state.cam.lastY;
+        state.cam.lastX = e.clientX;
+        state.cam.lastY = e.clientY;
+
+        const modeId = MODES[state.modeIndex].id;
+        if (modeId === 'konsol3d') {
+          state.cam.targetKonsolYaw = clamp(state.cam.targetKonsolYaw + dx * 0.006, -0.95, 0.95);
+          state.cam.targetKonsolPitch = clamp(state.cam.targetKonsolPitch + dy * 0.005, -0.15, 0.58);
+        } else if (modeId === 'cakram3d') {
+          state.cam.cakramYaw += dx * 0.008;
+          state.cam.targetCakramPitch = clamp(state.cam.targetCakramPitch + dy * 0.005, 0.14, 1.15);
+        }
+      });
+
+      const stopDrag = () => {
+        state.cam.dragging = false;
+        canvas.style.cursor = MODES[state.modeIndex].is3D ? 'grab' : 'default';
+      };
+      canvas.addEventListener('pointerup', stopDrag);
+      canvas.addEventListener('pointercancel', stopDrag);
+
+      // Pintasan Keyboard Studio
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.key >= '1' && e.key <= '8') {
+          setMode(parseInt(e.key, 10) - 1, true);
+        } else if (e.key.toLowerCase() === 'f') {
+          toggleFullscreen();
+        } else if (e.key.toLowerCase() === 'h') {
+          toggleHUDVisibility(!state.hudHidden);
+        } else if (e.key.toLowerCase() === 'm') {
+          document.getElementById('btnMute').click();
+        }
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 10. INISIALISASI APLIKASI
+    // -----------------------------------------------------------------------
+    window.addEventListener('load', () => {
+      buildModeSelector();
+      buildPaletteSelector();
+      bindEvents();
+      resizeCanvas();
+      setMode(0, false);
+      updateSourceUI();
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>
