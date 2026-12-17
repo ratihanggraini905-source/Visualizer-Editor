@@ -78,6 +78,7 @@ fun SonicVisionApp() {
   var barCount by remember { mutableStateOf(64) }
   var glow by remember { mutableStateOf(1.0f) }
   var opacity by remember { mutableStateOf(1.0f) }
+  var frameTick by remember { mutableStateOf(0) }
 
   var textLayers = remember { mutableStateListOf<TextLayer>() }
   var newTextContent by remember { mutableStateOf("") }
@@ -94,9 +95,16 @@ fun SonicVisionApp() {
       val now = System.nanoTime()
       val dt = ((now - lastTime) / 1_000_000_000.0f).coerceAtMost(0.05f)
       lastTime = now
+      audioEngine.sensitivity = sensitivity
+      audioEngine.smoothing = smoothing
       audioEngine.update(dt)
+      frameTick++
       delay(16)
     }
+  }
+
+  DisposableEffect(audioEngine) {
+    onDispose { audioEngine.release() }
   }
 
   val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -169,7 +177,7 @@ fun SonicVisionApp() {
             factory = { ctx ->
               VideoView(ctx).apply {
                 setVideoURI(videoUri)
-                setOnPreparedListener { mp -> mp.isLooping = true; mp.start() }
+                setOnPreparedListener { mp -> mp.isLooping = true; mp.setVolume(0f, 0f); mp.start() }
               }
             },
             modifier = Modifier.fillMaxSize()
@@ -191,6 +199,7 @@ fun SonicVisionApp() {
 
         // Overlay Transparent Visualizer
         Canvas(modifier = Modifier.fillMaxSize()) {
+          val animationFrame = frameTick
           renderer.render(
             scope = this,
             engine = audioEngine,
