@@ -138,7 +138,7 @@ class AudioEngine(private val context: Context) {
         mp.isLooping = true
         mp.setVolume(0f, 0f)
         mp.start()
-        isPlaying = true
+        isPlaying = if (hasImportedAudio) audioPlayer?.isPlaying == true else true
         if (!hasImportedAudio) {
           trackDurationMs = mp.duration.coerceAtLeast(1)
           synchronized(dataLock) { bins.fill(0f); wave.fill(0f) }
