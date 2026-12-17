@@ -187,7 +187,7 @@ class VisualizerRenderer {
     val slotW = w / count
     val barW = slotW * 0.6f
     for (i in 0 until count) {
-      val val_ = (bandValue(engine, i, c) * sens).coerceIn(0f, 1f)
+      val val_ = (bandValue(engine, i, count) * sens).coerceIn(0f, 1f)
       val barH = val_ * h * 0.7f
       val x = i * slotW + (slotW - barW) * 0.5f
       val y = h - barH - 20f
