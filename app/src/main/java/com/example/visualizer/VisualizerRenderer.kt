@@ -74,7 +74,7 @@ class VisualizerRenderer {
     val slotW = w / c
     val barW = slotW * 0.75f
     for (i in 0 until c) {
-      val val_ = (engine.bins[i] * sens).coerceIn(0.05f, 1f)
+      val val_ = (engine.bins[i] * sens).coerceIn(0f, 1f)
       val barH = max(4f, val_ * h * 0.75f)
       val x = i * slotW + (slotW - barW) * 0.5f
       val y = h - barH - 20f
