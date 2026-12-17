@@ -277,7 +277,7 @@ fun SonicVisionApp() {
           .weight(1f)
           .verticalScroll(rememberScrollState())
           .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
       ) {
       // 3. KONTROL PEMUTARAN VIDEO & AUDIO DI BAWAH VIDEO
       Surface(
@@ -285,33 +285,28 @@ fun SonicVisionApp() {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = RoundedCornerShape(16.dp)
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-          Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (!audioEngine.isPlaying) audioEngine.togglePlayPause() }, modifier = Modifier.size(36.dp).background(Brush.linearGradient(listOf(Color(0xFFD946EF), Color(0xFF06B6D4))), CircleShape)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconButton(onClick = { if (!audioEngine.isPlaying) audioEngine.togglePlayPause() }, modifier = Modifier.size(38.dp).background(Brush.linearGradient(listOf(Color(0xFFD946EF), Color(0xFF06B6D4))), CircleShape)) {
               Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Color.White)
             }
-            IconButton(onClick = { if (audioEngine.isPlaying) audioEngine.togglePlayPause() }, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = { if (audioEngine.isPlaying) audioEngine.togglePlayPause() }, modifier = Modifier.size(38.dp)) {
               Icon(Icons.Default.Pause, contentDescription = "Pause", tint = Color.White)
             }
-            IconButton(onClick = { audioEngine.stopPlayback() }, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = { audioEngine.stopPlayback() }, modifier = Modifier.size(38.dp)) {
               Icon(Icons.Default.Stop, contentDescription = "Stop", tint = Color.White)
             }
+            Text(audioEngine.trackTitle, color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 6.dp))
           }
-          Text(audioEngine.trackTitle, color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(horizontal = 6.dp))
-
-          Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) }, modifier = Modifier.height(32.dp)) { Text("Video", fontSize = 10.sp) }
-            OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }, modifier = Modifier.height(32.dp)) { Text("Foto", fontSize = 10.sp) }
-            OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.height(32.dp)) { Text("Audio", fontSize = 10.sp) }
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Video", fontSize = 10.sp) }
+            OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Foto", fontSize = 10.sp) }
+            OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Audio", fontSize = 10.sp) }
             OutlinedButton(onClick = {
               val perm = Manifest.permission.RECORD_AUDIO
               if (ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED) audioEngine.startMicrophone()
               else micPermission.launch(perm)
-            }, modifier = Modifier.height(32.dp)) { Text("Mic", fontSize = 10.sp) }
+            }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Mic", fontSize = 10.sp) }
           }
         }
       }
