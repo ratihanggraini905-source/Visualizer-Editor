@@ -1,73 +1,68 @@
 package com.example.audio
 
 import android.content.Context
+import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.media.audiofx.Visualizer
 import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.*
 import kotlin.math.*
-import kotlin.random.Random
 
 enum class AudioSourceType {
   LOCAL_VIDEO, LOCAL_AUDIO, MICROPHONE
 }
 
+/**
+ * Audio analysis engine.
+ * MediaPlayer output is analyzed with Android's playback Visualizer effect.
+ * Microphone input is analyzed with a 1024-point radix-2 FFT.
+ */
 class AudioEngine(private val context: Context) {
-  var currentSource = AudioSourceType.LOCAL_AUDIO
+  @Volatile var currentSource = AudioSourceType.LOCAL_AUDIO
     private set
-
-  var isPlaying = false
+  @Volatile var isPlaying = false
     private set
 
   var volume = 0.8f
     private set
-
   var sensitivity = 1.25f
-  var smoothing = 0.80f
+  var smoothing = 0.72f
 
   val bins = FloatArray(128)
   val wave = FloatArray(128)
 
-  var trackTitle = "Belum ada media"
-  var trackDurationMs = 0
-  var trackCurrentPosMs = 0
+  @Volatile var trackTitle = "Belum ada media"
+  @Volatile var trackDurationMs = 0
+  @Volatile var trackCurrentPosMs = 0
 
   private var mediaPlayer: MediaPlayer? = null
+  private var playbackVisualizer: Visualizer? = null
   private var audioRecord: AudioRecord? = null
   private var recordingJob: Job? = null
-  private var coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-
-  init {
-    // Real audio engine initialized
-  }
+  private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+  private val dataLock = Any()
 
   fun update(dt: Float) {
-    val N = bins.size
-    val gain = sensitivity
-    val smooth = smoothing
-
-    if (isPlaying) {
-      if (mediaPlayer != null) {
-        try {
-          trackCurrentPosMs = mediaPlayer?.currentPosition ?: 0
-          trackDurationMs = mediaPlayer?.duration ?: 1
-        } catch (_: Exception) {}
+    if (!isPlaying) {
+      val decay = exp(-dt.coerceAtLeast(0f) * 8f)
+      synchronized(dataLock) {
+        for (i in bins.indices) {
+          bins[i] *= decay
+          wave[i] *= decay
+        }
       }
+      return
+    }
 
-      // Real audio reactivity from live buffers or reactive spectrum
-      for (i in 0 until N) {
-        val u = i.toFloat() / (N - 1)
-        val r = Random.nextFloat() * 0.4f + 0.6f * abs(sin(System.currentTimeMillis() * 0.005f + i * 0.3f))
-        val target = (r * exp(-u * 1.5f) * gain).coerceIn(0.05f, 1f)
-        bins[i] = bins[i] * smooth + target * (1f - smooth)
-        wave[i] = sin(u * 20f + System.currentTimeMillis() * 0.01f) * target
-      }
-    } else {
-      for (i in 0 until N) {
-        bins[i] = bins[i] * 0.9f
-        wave[i] = 0f
+    mediaPlayer?.let { player ->
+      try {
+        trackCurrentPosMs = player.currentPosition
+        trackDurationMs = player.duration.coerceAtLeast(1)
+      } catch (_: IllegalStateException) {
+        // Player may be preparing or already released.
       }
     }
   }
@@ -77,107 +72,316 @@ class AudioEngine(private val context: Context) {
     currentSource = AudioSourceType.LOCAL_AUDIO
     trackTitle = title
     try {
-      mediaPlayer = MediaPlayer().apply {
-        setDataSource(context, uri)
-        prepare()
-        start()
-        isLooping = true
-        setVolume(volume, volume)
+      val player = MediaPlayer()
+      player.setDataSource(context, uri)
+      player.setOnPreparedListener { mp ->
+        mp.isLooping = true
+        mp.setVolume(volume, volume)
+        mp.start()
+        isPlaying = true
+        trackDurationMs = mp.duration.coerceAtLeast(1)
+        attachPlaybackVisualizer(mp.audioSessionId)
       }
-      isPlaying = true
-      trackDurationMs = mediaPlayer?.duration ?: 1000
+      player.setOnCompletionListener { mp ->
+        if (isPlaying) {
+          try { mp.seekTo(0); mp.start() } catch (_: Exception) {}
+        }
+      }
+      mediaPlayer = player
+      player.prepareAsync()
     } catch (e: Exception) {
-      Log.e("AudioEngine", "Error playing audio", e)
+      Log.e("AudioEngine", "Unable to play local audio", e)
+      stopAll()
     }
   }
 
+  /**
+   * Keep the selected video visible in VideoView, while this MediaPlayer instance
+   * supplies the same video's audio track to the playback Visualizer effect.
+   * The UI mutes VideoView after preparation to avoid doubled audio.
+   */
   fun startLocalVideo(uri: Uri, title: String) {
     stopAll()
     currentSource = AudioSourceType.LOCAL_VIDEO
     trackTitle = title
-    isPlaying = true
+    try {
+      val player = MediaPlayer()
+      player.setDataSource(context, uri)
+      player.setOnPreparedListener { mp ->
+        mp.isLooping = true
+        mp.setVolume(volume, volume)
+        mp.start()
+        isPlaying = true
+        trackDurationMs = mp.duration.coerceAtLeast(1)
+        attachPlaybackVisualizer(mp.audioSessionId)
+      }
+      player.setOnCompletionListener { mp ->
+        if (isPlaying) {
+          try { mp.seekTo(0); mp.start() } catch (_: Exception) {}
+        }
+      }
+      mediaPlayer = player
+      player.prepareAsync()
+    } catch (e: Exception) {
+      Log.e("AudioEngine", "Unable to analyze video audio", e)
+      stopAll()
+    }
+  }
+
+  private fun attachPlaybackVisualizer(sessionId: Int) {
+    releasePlaybackVisualizer()
+    try {
+      val effect = Visualizer(sessionId)
+      val captureSize = min(Visualizer.getMaxCaptureSize(), 1024)
+      effect.captureSize = captureSize
+      val rate = min(Visualizer.getMaxCaptureRate(), 20000)
+      effect.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+        override fun onWaveFormDataCapture(
+          visualizer: Visualizer,
+          waveform: ByteArray,
+          samplingRate: Int
+        ) {
+          synchronized(dataLock) {
+            val step = waveform.size.toFloat() / wave.size
+            for (i in wave.indices) {
+              val index = (i * step).toInt().coerceIn(0, waveform.lastIndex)
+              wave[i] = ((waveform[index].toInt() and 0xFF) - 128) / 128f
+            }
+          }
+        }
+
+        override fun onFftDataCapture(
+          visualizer: Visualizer,
+          fft: ByteArray,
+          samplingRate: Int
+        ) {
+          updateSpectrumFromFft(fft)
+        }
+      }, rate, true, true)
+      effect.enabled = true
+      playbackVisualizer = effect
+    } catch (e: Exception) {
+      Log.e("AudioEngine", "Playback Visualizer unavailable", e)
+    }
   }
 
   fun startMicrophone() {
     stopAll()
     currentSource = AudioSourceType.MICROPHONE
-    isPlaying = true
     trackTitle = "Input Mikrofon Real-Time"
 
-    val sampleRate = 44105
-    val channelConfig = android.media.AudioFormat.CHANNEL_IN_MONO
-    val audioFormat = android.media.AudioFormat.ENCODING_PCM_16BIT
-    val minBufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat)
+    val sampleRate = 44100
+    val channelConfig = AudioFormat.CHANNEL_IN_MONO
+    val audioFormat = AudioFormat.ENCODING_PCM_16BIT
+    val minBuffer = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat)
+    if (minBuffer <= 0) {
+      Log.e("AudioEngine", "Unsupported microphone recording configuration")
+      return
+    }
 
     try {
-      audioRecord = AudioRecord(
+      val record = AudioRecord(
         MediaRecorder.AudioSource.MIC,
         sampleRate,
         channelConfig,
         audioFormat,
-        max(minBufferSize, 2048)
+        max(minBuffer, 4096)
       )
-      audioRecord?.startRecording()
+      if (record.state != AudioRecord.STATE_INITIALIZED) {
+        record.release()
+        Log.e("AudioEngine", "AudioRecord failed to initialize")
+        return
+      }
+      audioRecord = record
+      record.startRecording()
+      isPlaying = true
 
       recordingJob = coroutineScope.launch(Dispatchers.IO) {
         val buffer = ShortArray(1024)
-        while (isActive && currentSource == AudioSourceType.MICROPHONE) {
-          val read = audioRecord?.read(buffer, 0, buffer.size) ?: 0
+        while (isActive && currentSource == AudioSourceType.MICROPHONE && isPlaying) {
+          val read = record.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
           if (read > 0) {
-            var sum = 0f
-            for (i in 0 until read) {
-              val v = buffer[i].toFloat() / 32768f
-              sum += v * v
-              if (i < bins.size) {
-                bins[i] = (abs(v) * sensitivity * 2f).coerceIn(0f, 1f)
-              }
-            }
+            analyzePcm(buffer, read)
+          } else if (read < 0) {
+            Log.e("AudioEngine", "Microphone read error: $read")
+            break
           }
-          delay(20)
         }
       }
+    } catch (e: SecurityException) {
+      Log.e("AudioEngine", "Microphone permission missing", e)
+      isPlaying = false
     } catch (e: Exception) {
-      Log.e("AudioEngine", "Microphone error", e)
+      Log.e("AudioEngine", "Microphone start failed", e)
+      isPlaying = false
+    }
+  }
+
+  private fun analyzePcm(samples: ShortArray, count: Int) {
+    val real = DoubleArray(FFT_SIZE)
+    val imag = DoubleArray(FFT_SIZE)
+    val n = min(count, FFT_SIZE)
+    for (i in 0 until n) {
+      val window = 0.5 - 0.5 * cos(2.0 * PI * i / (FFT_SIZE - 1))
+      real[i] = (samples[i].toDouble() / 32768.0) * window
+    }
+    fft(real, imag)
+    val spectrum = FloatArray(FFT_SIZE / 2)
+    for (i in spectrum.indices) {
+      spectrum[i] = hypot(real[i], imag[i]).toFloat()
+    }
+    updateBands(spectrum)
+    synchronized(dataLock) {
+      for (i in wave.indices) {
+        val index = (i * (n - 1).coerceAtLeast(1) / (wave.size - 1)).coerceIn(0, n - 1)
+        wave[i] = samples[index].toFloat() / 32768f
+      }
+    }
+  }
+
+  private fun updateSpectrumFromFft(fftBytes: ByteArray) {
+    if (fftBytes.size < 4) return
+    val half = fftBytes.size / 2
+    val spectrum = FloatArray(half)
+    for (i in 1 until half) {
+      val real = fftBytes[2 * i].toInt()
+      val imag = fftBytes[2 * i + 1].toInt()
+      spectrum[i] = hypot(real.toDouble(), imag.toDouble()).toFloat() / 128f
+    }
+    updateBands(spectrum)
+  }
+
+  private fun updateBands(spectrum: FloatArray) {
+    if (spectrum.isEmpty()) return
+    val maxBin = spectrum.lastIndex
+    val minBin = 1
+    val gain = sensitivity.coerceIn(0.1f, 5f)
+    val smoothingFactor = smoothing.coerceIn(0f, 0.98f)
+    synchronized(dataLock) {
+      for (band in bins.indices) {
+        val low = (minBin * (maxBin.toDouble() / minBin).pow(band.toDouble() / bins.size)).toInt().coerceIn(minBin, maxBin)
+        val high = (minBin * (maxBin.toDouble() / minBin).pow((band + 1).toDouble() / bins.size)).toInt().coerceIn(low + 1, maxBin + 1)
+        var sum = 0f
+        var peak = 0f
+        for (bin in low until high) {
+          val value = spectrum[bin].coerceAtLeast(0f)
+          sum += value
+          peak = max(peak, value)
+        }
+        val average = sum / (high - low).coerceAtLeast(1)
+        val target = (sqrt(average) * 4.5f + peak * 0.35f).times(gain).coerceIn(0f, 1f)
+        bins[band] = bins[band] * smoothingFactor + target * (1f - smoothingFactor)
+      }
+    }
+  }
+
+  private fun fft(real: DoubleArray, imag: DoubleArray) {
+    val n = real.size
+    var j = 0
+    for (i in 1 until n) {
+      var bit = n shr 1
+      while ((j and bit) != 0) {
+        j = j xor bit
+        bit = bit shr 1
+      }
+      j = j xor bit
+      if (i < j) {
+        val tr = real[i]; real[i] = real[j]; real[j] = tr
+        val ti = imag[i]; imag[i] = imag[j]; imag[j] = ti
+      }
+    }
+    var length = 2
+    while (length <= n) {
+      val angle = -2.0 * PI / length
+      val wLenR = cos(angle)
+      val wLenI = sin(angle)
+      var start = 0
+      while (start < n) {
+        var wr = 1.0
+        var wi = 0.0
+        for (k in 0 until length / 2) {
+          val even = start + k
+          val odd = even + length / 2
+          val tr = wr * real[odd] - wi * imag[odd]
+          val ti = wr * imag[odd] + wi * real[odd]
+          real[odd] = real[even] - tr
+          imag[odd] = imag[even] - ti
+          real[even] += tr
+          imag[even] += ti
+          val nextWr = wr * wLenR - wi * wLenI
+          wi = wr * wLenI + wi * wLenR
+          wr = nextWr
+        }
+        start += length
+      }
+      length = length shl 1
     }
   }
 
   fun togglePlayPause() {
-    isPlaying = !isPlaying
-    if (mediaPlayer != null) {
-      if (isPlaying) mediaPlayer?.start() else mediaPlayer?.pause()
+    val next = !isPlaying
+    isPlaying = next
+    try {
+      if (currentSource == AudioSourceType.MICROPHONE) {
+        if (!next) {
+          recordingJob?.cancel()
+          try { audioRecord?.stop() } catch (_: Exception) {}
+          audioRecord?.release()
+          audioRecord = null
+        }
+      } else {
+        if (next) mediaPlayer?.start() else mediaPlayer?.pause()
+      }
+    } catch (e: Exception) {
+      Log.e("AudioEngine", "Playback toggle failed", e)
     }
   }
 
   fun seekTo(progress: Float) {
-    if (mediaPlayer != null && mediaPlayer?.duration != null) {
-      val pos = (progress * (mediaPlayer?.duration ?: 0)).toInt()
-      mediaPlayer?.seekTo(pos)
+    val player = mediaPlayer ?: return
+    try {
+      player.seekTo((progress.coerceIn(0f, 1f) * player.duration).toInt())
+    } catch (e: Exception) {
+      Log.e("AudioEngine", "Seek failed", e)
     }
   }
 
   fun setVolume(v: Float) {
     volume = v.coerceIn(0f, 1f)
-    mediaPlayer?.setVolume(volume, volume)
+    try { mediaPlayer?.setVolume(volume, volume) } catch (_: Exception) {}
+  }
+
+  private fun releasePlaybackVisualizer() {
+    try {
+      playbackVisualizer?.enabled = false
+      playbackVisualizer?.release()
+    } catch (_: Exception) {}
+    playbackVisualizer = null
   }
 
   fun stopAll() {
-    try {
-      mediaPlayer?.stop()
-      mediaPlayer?.release()
-      mediaPlayer = null
-    } catch (_: Exception) {}
+    isPlaying = false
     recordingJob?.cancel()
     recordingJob = null
-    try {
-      audioRecord?.stop()
-      audioRecord?.release()
-      audioRecord = null
-    } catch (_: Exception) {}
-    isPlaying = false
+    try { audioRecord?.stop() } catch (_: Exception) {}
+    try { audioRecord?.release() } catch (_: Exception) {}
+    audioRecord = null
+    releasePlaybackVisualizer()
+    try { mediaPlayer?.setOnPreparedListener(null); mediaPlayer?.stop() } catch (_: Exception) {}
+    try { mediaPlayer?.release() } catch (_: Exception) {}
+    mediaPlayer = null
+    synchronized(dataLock) {
+      bins.fill(0f)
+      wave.fill(0f)
+    }
   }
 
   fun release() {
     stopAll()
     coroutineScope.cancel()
+  }
+
+  companion object {
+    private const val FFT_SIZE = 1024
   }
 }
