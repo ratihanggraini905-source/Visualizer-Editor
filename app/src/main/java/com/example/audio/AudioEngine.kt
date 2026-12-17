@@ -39,7 +39,8 @@ class AudioEngine(private val context: Context) {
   @Volatile var trackDurationMs = 0
   @Volatile var trackCurrentPosMs = 0
 
-  private var mediaPlayer: MediaPlayer? = null
+  private var audioPlayer: MediaPlayer? = null
+  private var videoPlayer: MediaPlayer? = null
   @Volatile private var videoSurfaceHolder: SurfaceHolder? = null
   private var playbackVisualizer: Visualizer? = null
   private var audioRecord: AudioRecord? = null
@@ -59,7 +60,7 @@ class AudioEngine(private val context: Context) {
       return
     }
 
-    mediaPlayer?.let { player ->
+    (if (currentSource == AudioSourceType.LOCAL_VIDEO) videoPlayer else audioPlayer)?.let { player ->
       try {
         trackCurrentPosMs = player.currentPosition
         trackDurationMs = player.duration.coerceAtLeast(1)
@@ -70,33 +71,36 @@ class AudioEngine(private val context: Context) {
   }
 
   fun startLocalAudio(uri: Uri, title: String) {
-    stopAll()
+    stopMicrophoneOnly()
+    releasePlaybackVisualizer()
+    releaseAudioPlayer()
     currentSource = AudioSourceType.LOCAL_AUDIO
     trackTitle = title
+    trackCurrentPosMs = 0
+    trackDurationMs = 0
     try {
       val player = MediaPlayer()
       player.setDataSource(context, uri)
       player.setOnPreparedListener { mp ->
         mp.isLooping = true
         mp.setVolume(volume, volume)
+        // Keep the imported video visible while the external audio plays.
+        videoPlayer?.let { video ->
+          try { video.setVolume(0f, 0f); if (!video.isPlaying) video.start() } catch (_: Exception) {}
+        }
         mp.start()
         isPlaying = true
         trackDurationMs = mp.duration.coerceAtLeast(1)
         attachPlaybackVisualizer(mp.audioSessionId)
       }
-      player.setOnCompletionListener { mp ->
-        if (isPlaying) {
-          try { mp.seekTo(0); mp.start() } catch (_: Exception) {}
-        }
-      }
-      mediaPlayer = player
+      audioPlayer = player
       player.prepareAsync()
     } catch (e: Exception) {
       Log.e("AudioEngine", "Unable to play local audio", e)
-      stopAll()
+      releaseAudioPlayer()
+      isPlaying = false
     }
   }
-
   /**
    * The same MediaPlayer instance renders the video to the UI Surface and
    * provides its audio session to Android's Visualizer effect.
@@ -104,16 +108,21 @@ class AudioEngine(private val context: Context) {
   fun setVideoSurface(holder: SurfaceHolder?) {
     videoSurfaceHolder = holder
     try {
-      mediaPlayer?.setDisplay(holder)
+      videoPlayer?.setDisplay(holder)
     } catch (e: Exception) {
       Log.e("AudioEngine", "Unable to attach video surface", e)
     }
   }
 
   fun startLocalVideo(uri: Uri, title: String) {
-    stopAll()
+    stopMicrophoneOnly()
+    releasePlaybackVisualizer()
+    releaseAudioPlayer()
+    releaseVideoPlayer()
     currentSource = AudioSourceType.LOCAL_VIDEO
     trackTitle = title
+    trackCurrentPosMs = 0
+    trackDurationMs = 0
     try {
       val player = MediaPlayer()
       player.setDataSource(context, uri)
@@ -126,19 +135,14 @@ class AudioEngine(private val context: Context) {
         trackDurationMs = mp.duration.coerceAtLeast(1)
         attachPlaybackVisualizer(mp.audioSessionId)
       }
-      player.setOnCompletionListener { mp ->
-        if (isPlaying) {
-          try { mp.seekTo(0); mp.start() } catch (_: Exception) {}
-        }
-      }
-      mediaPlayer = player
+      videoPlayer = player
       player.prepareAsync()
     } catch (e: Exception) {
       Log.e("AudioEngine", "Unable to play and analyze local video", e)
-      stopAll()
+      releaseVideoPlayer()
+      isPlaying = false
     }
   }
-
   private fun attachPlaybackVisualizer(sessionId: Int) {
     releasePlaybackVisualizer()
     try {
@@ -347,7 +351,14 @@ class AudioEngine(private val context: Context) {
 
     val next = !isPlaying
     try {
-      if (next) mediaPlayer?.start() else mediaPlayer?.pause()
+      val active = if (currentSource == AudioSourceType.LOCAL_VIDEO) videoPlayer else audioPlayer
+      if (next) {
+        active?.start()
+        if (currentSource == AudioSourceType.LOCAL_AUDIO) try { videoPlayer?.start() } catch (_: Exception) {}
+      } else {
+        active?.pause()
+        if (currentSource == AudioSourceType.LOCAL_AUDIO) try { videoPlayer?.pause() } catch (_: Exception) {}
+      }
       isPlaying = next
     } catch (e: Exception) {
       Log.e("AudioEngine", "Playback toggle failed", e)
@@ -355,7 +366,7 @@ class AudioEngine(private val context: Context) {
   }
 
   fun seekTo(progress: Float) {
-    val player = mediaPlayer ?: return
+    val player = (if (currentSource == AudioSourceType.LOCAL_VIDEO) videoPlayer else audioPlayer) ?: return
     try {
       player.seekTo((progress.coerceIn(0f, 1f) * player.duration).toInt())
     } catch (e: Exception) {
@@ -365,7 +376,7 @@ class AudioEngine(private val context: Context) {
 
   fun setVolume(v: Float) {
     volume = v.coerceIn(0f, 1f)
-    try { mediaPlayer?.setVolume(volume, volume) } catch (_: Exception) {}
+    try { audioPlayer?.setVolume(volume, volume); videoPlayer?.setVolume(if (currentSource == AudioSourceType.LOCAL_AUDIO) 0f else volume, if (currentSource == AudioSourceType.LOCAL_AUDIO) 0f else volume) } catch (_: Exception) {}
   }
 
   private fun releasePlaybackVisualizer() {
@@ -376,21 +387,40 @@ class AudioEngine(private val context: Context) {
     playbackVisualizer = null
   }
 
-  fun stopAll() {
+  fun stopPlayback() {
     isPlaying = false
-    recordingJob?.cancel()
-    recordingJob = null
+    try { audioPlayer?.pause(); audioPlayer?.seekTo(0) } catch (_: Exception) {}
+    try { videoPlayer?.pause(); videoPlayer?.seekTo(0) } catch (_: Exception) {}
+    trackCurrentPosMs = 0
+    synchronized(dataLock) { bins.fill(0f); wave.fill(0f) }
+  }
+
+  private fun stopMicrophoneOnly() {
+    recordingJob?.cancel(); recordingJob = null
     try { audioRecord?.stop() } catch (_: Exception) {}
     try { audioRecord?.release() } catch (_: Exception) {}
     audioRecord = null
+  }
+
+  private fun releaseAudioPlayer() {
+    try { audioPlayer?.setOnPreparedListener(null); audioPlayer?.stop() } catch (_: Exception) {}
+    try { audioPlayer?.release() } catch (_: Exception) {}
+    audioPlayer = null
+  }
+
+  private fun releaseVideoPlayer() {
+    try { videoPlayer?.setOnPreparedListener(null); videoPlayer?.stop() } catch (_: Exception) {}
+    try { videoPlayer?.release() } catch (_: Exception) {}
+    videoPlayer = null
+  }
+
+  fun stopAll() {
+    isPlaying = false
+    stopMicrophoneOnly()
     releasePlaybackVisualizer()
-    try { mediaPlayer?.setOnPreparedListener(null); mediaPlayer?.stop() } catch (_: Exception) {}
-    try { mediaPlayer?.release() } catch (_: Exception) {}
-    mediaPlayer = null
-    synchronized(dataLock) {
-      bins.fill(0f)
-      wave.fill(0f)
-    }
+    releaseAudioPlayer()
+    releaseVideoPlayer()
+    synchronized(dataLock) { bins.fill(0f); wave.fill(0f) }
   }
 
   fun release() {
