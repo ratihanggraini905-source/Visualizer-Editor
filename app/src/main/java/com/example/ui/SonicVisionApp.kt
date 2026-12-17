@@ -211,37 +211,39 @@ fun SonicVisionApp() {
           Box(modifier = Modifier.fillMaxSize().background(Color.Black))
         }
 
-        // Overlay Transparent Visualizer
-        Canvas(
-          modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-              translationX = visualizerOffsetX
-              translationY = visualizerOffsetY
-              scaleX = visualizerScale
-              scaleY = visualizerScale
-            }
-            .pointerInput(Unit) {
-              detectTransformGestures { _, pan, zoom, _ ->
-                visualizerScale = (visualizerScale * zoom).coerceIn(0.35f, 3.0f)
-                val maxX = size.width * 0.95f
-                val maxY = size.height * 0.95f
-                visualizerOffsetX = (visualizerOffsetX + pan.x).coerceIn(-maxX, maxX)
-                visualizerOffsetY = (visualizerOffsetY + pan.y).coerceIn(-maxY, maxY)
+        // Tampilkan overlay hanya setelah media/audio dipilih.
+        if (videoUri != null || photoUri != null || audioEngine.isPlaying) {
+          Canvas(
+            modifier = Modifier
+              .fillMaxSize()
+              .graphicsLayer {
+                translationX = visualizerOffsetX
+                translationY = visualizerOffsetY
+                scaleX = visualizerScale
+                scaleY = visualizerScale
               }
-            }
-        ) {
-          val animationFrame = frameTick
-          renderer.render(
-            scope = this,
-            engine = audioEngine,
-            visualizerIndex = visualizerIndex,
-            palette = palette,
-            glow = glow,
-            barCount = barCount,
-            sensitivity = sensitivity,
-            opacity = opacity
-          )
+              .pointerInput(Unit) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                  visualizerScale = (visualizerScale * zoom).coerceIn(0.35f, 3.0f)
+                  val maxX = size.width * 0.95f
+                  val maxY = size.height * 0.95f
+                  visualizerOffsetX = (visualizerOffsetX + pan.x).coerceIn(-maxX, maxX)
+                  visualizerOffsetY = (visualizerOffsetY + pan.y).coerceIn(-maxY, maxY)
+                }
+              }
+          ) {
+            val animationFrame = frameTick
+            renderer.render(
+              scope = this,
+              engine = audioEngine,
+              visualizerIndex = visualizerIndex,
+              palette = palette,
+              glow = glow,
+              barCount = barCount,
+              sensitivity = sensitivity,
+              opacity = opacity
+            )
+          }
         }
       }
 
