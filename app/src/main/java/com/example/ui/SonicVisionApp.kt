@@ -85,6 +85,9 @@ fun SonicVisionApp() {
   var selectedTextColor by remember { mutableStateOf(Color.White) }
 
   var videoUri by remember { mutableStateOf<Uri?>(null) }
+  var videoView by remember { mutableStateOf<VideoView?>(null) }
+  var pendingAudioUri by remember { mutableStateOf<Uri?>(null) }
+  var pendingVideoUri by remember { mutableStateOf<Uri?>(null) }
   var exportOpen by remember { mutableStateOf(false) }
   var exportProgress by remember { mutableStateOf(0) }
   var isExporting by remember { mutableStateOf(false) }
@@ -107,21 +110,47 @@ fun SonicVisionApp() {
     onDispose { audioEngine.release() }
   }
 
+  val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    if (granted) {
+      val queuedVideo = pendingVideoUri
+      val queuedAudio = pendingAudioUri
+      pendingVideoUri = null
+      pendingAudioUri = null
+      when {
+        queuedVideo != null -> {
+          videoUri = queuedVideo
+          audioEngine.startLocalVideo(queuedVideo, "Video 16:9")
+        }
+        queuedAudio != null -> audioEngine.startLocalAudio(queuedAudio, "File Audio")
+        else -> audioEngine.startMicrophone()
+      }
+    } else {
+      pendingVideoUri = null
+      pendingAudioUri = null
+    }
+  }
+
   val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
-      videoUri = uri
-      audioEngine.startLocalVideo(uri, "Video 16:9")
+      if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        videoUri = uri
+        audioEngine.startLocalVideo(uri, "Video 16:9")
+      } else {
+        pendingVideoUri = uri
+        micPermission.launch(Manifest.permission.RECORD_AUDIO)
+      }
     }
   }
 
   val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) {
-      audioEngine.startLocalAudio(uri, "File Audio")
+      if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        audioEngine.startLocalAudio(uri, "File Audio")
+      } else {
+        pendingAudioUri = uri
+        micPermission.launch(Manifest.permission.RECORD_AUDIO)
+      }
     }
-  }
-
-  val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    if (granted) audioEngine.startMicrophone()
   }
 
   // Full screen scrollable dashboard container
@@ -174,10 +203,17 @@ fun SonicVisionApp() {
       ) {
         if (videoUri != null) {
           AndroidView(
-            factory = { ctx ->
-              VideoView(ctx).apply {
-                setVideoURI(videoUri)
-                setOnPreparedListener { mp -> mp.isLooping = true; mp.setVolume(0f, 0f); mp.start() }
+            factory = { ctx -> VideoView(ctx) },
+            update = { view ->
+              videoView = view
+              if (view.tag != videoUri) {
+                view.tag = videoUri
+                view.setOnPreparedListener { mp ->
+                  mp.isLooping = true
+                  mp.setVolume(0f, 0f)
+                  mp.start()
+                }
+                view.setVideoURI(videoUri)
               }
             },
             modifier = Modifier.fillMaxSize()
@@ -234,7 +270,12 @@ fun SonicVisionApp() {
           horizontalArrangement = Arrangement.SpaceBetween
         ) {
           IconButton(
-            onClick = { audioEngine.togglePlayPause() },
+            onClick = {
+              audioEngine.togglePlayPause()
+              videoView?.let { view ->
+                if (audioEngine.isPlaying) view.start() else view.pause()
+              }
+            },
             modifier = Modifier.size(40.dp).background(Brush.linearGradient(listOf(Color(0xFFD946EF), Color(0xFF06B6D4))), CircleShape)
           ) {
             Icon(if (audioEngine.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, tint = Color.White)
