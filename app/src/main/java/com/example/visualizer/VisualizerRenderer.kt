@@ -150,14 +150,15 @@ class VisualizerRenderer {
     val midY = h * 0.5f
     val path = Path()
     val data = engine.wave
-    val sliceW = w / data.size
+    val sliceW = w / (data.size - 1).coerceAtLeast(1)
     for (i in data.indices) {
-      val v = data[i] / 128.0f
-      val y = midY + (v - 1f) * (h * 0.35f) * sens
+      val y = midY - data[i].coerceIn(-1f, 1f) * (h * 0.42f) * sens
       val x = i * sliceW
       if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
-    scope.drawPath(path, color = sampleColor(colors, 0.7f).copy(alpha = opacity), style = Stroke(width = 3f))
+    val waveColor = sampleColor(colors, 0.7f).copy(alpha = opacity)
+    scope.drawPath(path, color = waveColor.copy(alpha = opacity * 0.28f), style = Stroke(width = 8f))
+    scope.drawPath(path, color = waveColor, style = Stroke(width = 2.8f))
   }
 
   private fun renderParticle(scope: DrawScope, engine: AudioEngine, w: Float, h: Float, colors: List<Color>, sens: Float, glow: Float, opacity: Float) {
@@ -218,14 +219,16 @@ class VisualizerRenderer {
   private fun renderSmooth(scope: DrawScope, engine: AudioEngine, w: Float, h: Float, colors: List<Color>, sens: Float, glow: Float, opacity: Float) {
     val path = Path()
     val data = engine.bins
-    val sliceW = w / data.size
+    val sliceW = w / (data.size - 1).coerceAtLeast(1)
     for (i in data.indices) {
-      val val_ = (data[i] * sens).coerceIn(0.05f, 1f)
-      val y = (h * 0.5f) + sin(i * 0.2f + System.currentTimeMillis() * 0.005f) * (val_ * 80f)
+      val amplitude = data[i].coerceIn(0f, 1f) * sens
+      val y = h * 0.78f - amplitude * h * 0.62f
       val x = i * sliceW
       if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
-    scope.drawPath(path, color = sampleColor(colors, 0.8f).copy(alpha = opacity), style = Stroke(width = 3.5f))
+    val smoothColor = sampleColor(colors, 0.8f).copy(alpha = opacity)
+    scope.drawPath(path, color = smoothColor.copy(alpha = opacity * 0.25f), style = Stroke(width = 8f))
+    scope.drawPath(path, color = smoothColor, style = Stroke(width = 3.5f))
   }
 
   private fun renderRings(scope: DrawScope, engine: AudioEngine, w: Float, h: Float, colors: List<Color>, sens: Float, glow: Float, opacity: Float) {
