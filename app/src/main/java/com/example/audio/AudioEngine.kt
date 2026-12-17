@@ -247,6 +247,15 @@ class AudioEngine(private val context: Context) {
     }
   }
 
+  fun toggleMicrophone() {
+    if (micCapturing) {
+      stopMicrophoneOnly()
+      if (!hasImportedAudio && audioPlayer == null && videoPlayer == null) isPlaying = false
+    } else {
+      startMicrophone()
+    }
+  }
+
   private fun analyzePcm(samples: ShortArray, count: Int) {
     val real = DoubleArray(FFT_SIZE)
     val imag = DoubleArray(FFT_SIZE)
@@ -352,17 +361,8 @@ class AudioEngine(private val context: Context) {
   }
 
   fun togglePlayPause() {
-    if (currentSource == AudioSourceType.MICROPHONE) {
-      if (isPlaying) {
-        isPlaying = false
-        recordingJob?.cancel()
-        recordingJob = null
-        try { audioRecord?.stop() } catch (_: Exception) {}
-        try { audioRecord?.release() } catch (_: Exception) {}
-        audioRecord = null
-      } else {
-        startMicrophone()
-      }
+    if (currentSource == AudioSourceType.MICROPHONE && !hasImportedAudio) {
+      toggleMicrophone()
       return
     }
 
