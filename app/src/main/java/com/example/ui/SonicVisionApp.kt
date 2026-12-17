@@ -1,5 +1,7 @@
 package com.example.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import com.example.audio.AudioEngine
 import com.example.visualizer.VisualizerRenderer
 import kotlinx.coroutines.delay
@@ -131,6 +134,10 @@ fun SonicVisionApp() {
 
   val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
     if (uri != null) audioEngine.startLocalAudio(uri, "File Audio")
+  }
+
+  val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    if (granted) audioEngine.startMicrophone()
   }
 
   // Full screen scrollable dashboard container
@@ -279,6 +286,20 @@ fun SonicVisionApp() {
             OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Video", fontSize = 10.sp) }
             OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Foto", fontSize = 10.sp) }
             OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f).height(34.dp)) { Text("Audio", fontSize = 10.sp) }
+            OutlinedButton(
+              onClick = {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                  audioEngine.startMicrophone()
+                } else {
+                  microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                }
+              },
+              modifier = Modifier.weight(1f).height(34.dp)
+            ) {
+              Icon(Icons.Default.Mic, contentDescription = "Mikrofon", modifier = Modifier.size(14.dp))
+              Spacer(Modifier.width(3.dp))
+              Text("Mic", fontSize = 10.sp)
+            }
           }
         }
       }
