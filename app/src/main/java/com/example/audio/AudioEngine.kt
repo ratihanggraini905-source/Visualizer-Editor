@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaPlayer
+import android.view.SurfaceHolder
 import android.media.MediaRecorder
 import android.media.audiofx.Visualizer
 import android.net.Uri
@@ -39,6 +40,7 @@ class AudioEngine(private val context: Context) {
   @Volatile var trackCurrentPosMs = 0
 
   private var mediaPlayer: MediaPlayer? = null
+  @Volatile private var videoSurfaceHolder: SurfaceHolder? = null
   private var playbackVisualizer: Visualizer? = null
   private var audioRecord: AudioRecord? = null
   private var recordingJob: Job? = null
@@ -96,10 +98,18 @@ class AudioEngine(private val context: Context) {
   }
 
   /**
-   * Keep the selected video visible in VideoView, while this MediaPlayer instance
-   * supplies the same video's audio track to the playback Visualizer effect.
-   * The UI mutes VideoView after preparation to avoid doubled audio.
+   * The same MediaPlayer instance renders the video to the UI Surface and
+   * provides its audio session to Android's Visualizer effect.
    */
+  fun setVideoSurface(holder: SurfaceHolder?) {
+    videoSurfaceHolder = holder
+    try {
+      mediaPlayer?.setDisplay(holder)
+    } catch (e: Exception) {
+      Log.e("AudioEngine", "Unable to attach video surface", e)
+    }
+  }
+
   fun startLocalVideo(uri: Uri, title: String) {
     stopAll()
     currentSource = AudioSourceType.LOCAL_VIDEO
@@ -107,6 +117,7 @@ class AudioEngine(private val context: Context) {
     try {
       val player = MediaPlayer()
       player.setDataSource(context, uri)
+      player.setDisplay(videoSurfaceHolder)
       player.setOnPreparedListener { mp ->
         mp.isLooping = true
         mp.setVolume(volume, volume)
@@ -123,7 +134,7 @@ class AudioEngine(private val context: Context) {
       mediaPlayer = player
       player.prepareAsync()
     } catch (e: Exception) {
-      Log.e("AudioEngine", "Unable to analyze video audio", e)
+      Log.e("AudioEngine", "Unable to play and analyze local video", e)
       stopAll()
     }
   }
