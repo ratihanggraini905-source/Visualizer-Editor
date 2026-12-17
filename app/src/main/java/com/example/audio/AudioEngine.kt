@@ -319,19 +319,24 @@ class AudioEngine(private val context: Context) {
   }
 
   fun togglePlayPause() {
-    val next = !isPlaying
-    isPlaying = next
-    try {
-      if (currentSource == AudioSourceType.MICROPHONE) {
-        if (!next) {
-          recordingJob?.cancel()
-          try { audioRecord?.stop() } catch (_: Exception) {}
-          audioRecord?.release()
-          audioRecord = null
-        }
+    if (currentSource == AudioSourceType.MICROPHONE) {
+      if (isPlaying) {
+        isPlaying = false
+        recordingJob?.cancel()
+        recordingJob = null
+        try { audioRecord?.stop() } catch (_: Exception) {}
+        try { audioRecord?.release() } catch (_: Exception) {}
+        audioRecord = null
       } else {
-        if (next) mediaPlayer?.start() else mediaPlayer?.pause()
+        startMicrophone()
       }
+      return
+    }
+
+    val next = !isPlaying
+    try {
+      if (next) mediaPlayer?.start() else mediaPlayer?.pause()
+      isPlaying = next
     } catch (e: Exception) {
       Log.e("AudioEngine", "Playback toggle failed", e)
     }
