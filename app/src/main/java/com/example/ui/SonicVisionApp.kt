@@ -218,7 +218,7 @@ fun SonicVisionApp() {
         }
 
         // Tampilkan overlay hanya setelah media/audio dipilih.
-        if (videoUri != null || photoUri != null || (audioEngine.hasImportedAudio && audioEngine.isPlaying)) {
+        if (audioEngine.hasImportedAudio && audioEngine.isPlaying) {
           Canvas(
             modifier = Modifier
               .fillMaxSize()
