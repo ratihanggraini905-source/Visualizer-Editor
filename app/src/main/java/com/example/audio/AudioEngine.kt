@@ -35,6 +35,10 @@ class AudioEngine(private val context: Context) {
   val bins = FloatArray(128)
   val wave = FloatArray(128)
 
+  @Volatile var hasImportedAudio = false
+    private set
+  @Volatile var hasImportedVideo = false
+    private set
   @Volatile var trackTitle = "Belum ada media"
   @Volatile var trackDurationMs = 0
   @Volatile var trackCurrentPosMs = 0
@@ -60,7 +64,7 @@ class AudioEngine(private val context: Context) {
       return
     }
 
-    (if (currentSource == AudioSourceType.LOCAL_VIDEO) videoPlayer else audioPlayer)?.let { player ->
+    (audioPlayer ?: videoPlayer)?.let { player ->
       try {
         trackCurrentPosMs = player.currentPosition
         trackDurationMs = player.duration.coerceAtLeast(1)
@@ -75,6 +79,7 @@ class AudioEngine(private val context: Context) {
     releasePlaybackVisualizer()
     releaseAudioPlayer()
     currentSource = AudioSourceType.LOCAL_AUDIO
+    hasImportedAudio = true
     trackTitle = title
     trackCurrentPosMs = 0
     trackDurationMs = 0
@@ -83,9 +88,8 @@ class AudioEngine(private val context: Context) {
       player.setDataSource(context, uri)
       player.setOnPreparedListener { mp ->
         mp.isLooping = true
-        mp.setVolume(0f, 0f)
-        // Video playback is muted by default; spectrum analysis still reads its audio session.
-        // Keep the imported video visible while the external audio plays.
+        mp.setVolume(volume, volume)
+        // Only this imported audio track drives the spectrum; video stays muted.
         videoPlayer?.let { video ->
           try { video.setVolume(0f, 0f); if (!video.isPlaying) video.start() } catch (_: Exception) {}
         }
@@ -99,7 +103,8 @@ class AudioEngine(private val context: Context) {
     } catch (e: Exception) {
       Log.e("AudioEngine", "Unable to play local audio", e)
       releaseAudioPlayer()
-      isPlaying = false
+      hasImportedAudio = false
+      isPlaying = videoPlayer?.isPlaying == true
     }
   }
   /**
@@ -117,13 +122,13 @@ class AudioEngine(private val context: Context) {
 
   fun startLocalVideo(uri: Uri, title: String) {
     stopMicrophoneOnly()
-    releasePlaybackVisualizer()
-    releaseAudioPlayer()
     releaseVideoPlayer()
-    currentSource = AudioSourceType.LOCAL_VIDEO
-    trackTitle = title
-    trackCurrentPosMs = 0
-    trackDurationMs = 0
+    hasImportedVideo = true
+    if (!hasImportedAudio) {
+      releasePlaybackVisualizer()
+      currentSource = AudioSourceType.LOCAL_VIDEO
+      trackTitle = title
+    }
     try {
       val player = MediaPlayer()
       player.setDataSource(context, uri)
@@ -133,15 +138,18 @@ class AudioEngine(private val context: Context) {
         mp.setVolume(0f, 0f)
         mp.start()
         isPlaying = true
-        trackDurationMs = mp.duration.coerceAtLeast(1)
-        attachPlaybackVisualizer(mp.audioSessionId)
+        if (!hasImportedAudio) {
+          trackDurationMs = mp.duration.coerceAtLeast(1)
+          synchronized(dataLock) { bins.fill(0f); wave.fill(0f) }
+        }
       }
       videoPlayer = player
       player.prepareAsync()
     } catch (e: Exception) {
-      Log.e("AudioEngine", "Unable to play and analyze local video", e)
+      Log.e("AudioEngine", "Unable to play local video", e)
       releaseVideoPlayer()
-      isPlaying = false
+      hasImportedVideo = false
+      isPlaying = audioPlayer?.isPlaying == true
     }
   }
   private fun attachPlaybackVisualizer(sessionId: Int) {
@@ -183,7 +191,9 @@ class AudioEngine(private val context: Context) {
   }
 
   fun startMicrophone() {
-    stopAll()
+    // Never stop or replace media already imported by the user.
+    if (hasImportedAudio) return
+    stopMicrophoneOnly()
     currentSource = AudioSourceType.MICROPHONE
     trackTitle = "Input Mikrofon Real-Time"
 
@@ -355,13 +365,12 @@ class AudioEngine(private val context: Context) {
 
     val next = !isPlaying
     try {
-      val active = if (currentSource == AudioSourceType.LOCAL_VIDEO) videoPlayer else audioPlayer
       if (next) {
-        active?.start()
-        if (currentSource == AudioSourceType.LOCAL_AUDIO) try { videoPlayer?.start() } catch (_: Exception) {}
+        audioPlayer?.start()
+        videoPlayer?.start()
       } else {
-        active?.pause()
-        if (currentSource == AudioSourceType.LOCAL_AUDIO) try { videoPlayer?.pause() } catch (_: Exception) {}
+        audioPlayer?.pause()
+        videoPlayer?.pause()
       }
       isPlaying = next
     } catch (e: Exception) {
@@ -380,7 +389,7 @@ class AudioEngine(private val context: Context) {
 
   fun setVolume(v: Float) {
     volume = v.coerceIn(0f, 1f)
-    try { audioPlayer?.setVolume(volume, volume); videoPlayer?.setVolume(if (currentSource == AudioSourceType.LOCAL_AUDIO) 0f else volume, if (currentSource == AudioSourceType.LOCAL_AUDIO) 0f else volume) } catch (_: Exception) {}
+    try { audioPlayer?.setVolume(volume, volume); videoPlayer?.setVolume(0f, 0f) } catch (_: Exception) {}
   }
 
   private fun releasePlaybackVisualizer() {
@@ -424,6 +433,10 @@ class AudioEngine(private val context: Context) {
     releasePlaybackVisualizer()
     releaseAudioPlayer()
     releaseVideoPlayer()
+    hasImportedAudio = false
+    hasImportedVideo = false
+    currentSource = AudioSourceType.LOCAL_AUDIO
+    trackTitle = "Belum ada media"
     synchronized(dataLock) { bins.fill(0f); wave.fill(0f) }
   }
 
