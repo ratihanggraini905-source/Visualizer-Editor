@@ -143,7 +143,8 @@ class AudioEngine(private val context: Context) {
     releasePlaybackVisualizer()
     try {
       val effect = Visualizer(sessionId)
-      val captureSize = min(Visualizer.getMaxCaptureSize(), 1024)
+      val captureRange = Visualizer.getCaptureSizeRange()
+      val captureSize = min(captureRange[1], 1024)
       effect.captureSize = captureSize
       val rate = min(Visualizer.getMaxCaptureRate(), 20000)
       effect.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
