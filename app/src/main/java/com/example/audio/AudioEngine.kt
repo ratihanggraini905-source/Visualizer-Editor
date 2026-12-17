@@ -49,6 +49,7 @@ class AudioEngine(private val context: Context) {
   private var playbackVisualizer: Visualizer? = null
   private var audioRecord: AudioRecord? = null
   private var recordingJob: Job? = null
+  @Volatile private var micCapturing = false
   private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
   private val dataLock = Any()
 
@@ -192,10 +193,11 @@ class AudioEngine(private val context: Context) {
 
   fun startMicrophone() {
     // Never stop or replace media already imported by the user.
-    if (hasImportedAudio) return
     stopMicrophoneOnly()
-    currentSource = AudioSourceType.MICROPHONE
-    trackTitle = "Input Mikrofon Real-Time"
+    if (!hasImportedAudio) {
+      currentSource = AudioSourceType.MICROPHONE
+      trackTitle = "Input Mikrofon Real-Time"
+    }
 
     val sampleRate = 44100
     val channelConfig = AudioFormat.CHANNEL_IN_MONO
@@ -221,11 +223,12 @@ class AudioEngine(private val context: Context) {
       }
       audioRecord = record
       record.startRecording()
-      isPlaying = true
+      micCapturing = true
+      if (!hasImportedAudio) isPlaying = true
 
       recordingJob = coroutineScope.launch(Dispatchers.IO) {
         val buffer = ShortArray(1024)
-        while (isActive && currentSource == AudioSourceType.MICROPHONE && isPlaying) {
+        while (isActive && micCapturing) {
           val read = record.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
           if (read > 0) {
             analyzePcm(buffer, read)
@@ -257,9 +260,9 @@ class AudioEngine(private val context: Context) {
     for (i in spectrum.indices) {
       spectrum[i] = (hypot(real[i], imag[i]) / (FFT_SIZE / 2.0)).toFloat().coerceIn(0f, 1f)
     }
-    updateBands(spectrum)
+    if (!hasImportedAudio) updateBands(spectrum)
     synchronized(dataLock) {
-      for (i in wave.indices) {
+      if (!hasImportedAudio) for (i in wave.indices) {
         val index = (i * (n - 1).coerceAtLeast(1) / (wave.size - 1)).coerceIn(0, n - 1)
         wave[i] = samples[index].toFloat() / 32768f
       }
@@ -297,7 +300,7 @@ class AudioEngine(private val context: Context) {
         val rms = sqrt(energy / (high - low).coerceAtLeast(1))
         // Keep each logarithmic frequency band independent; avoid clipping
         // almost every column to full height on ordinary music.
-        val target = ((rms * 4.2f) + (peak * 0.42f)).coerceIn(0f, 1f)
+        val target = ((rms * 8.0f) + (peak * 0.8f)).coerceIn(0f, 1f)
         val current = bins[band]
         val response = if (target > current) 0.72f else (1f - smoothingFactor).coerceIn(0.12f, 0.32f)
         bins[band] = current + (target - current) * response
@@ -409,6 +412,7 @@ class AudioEngine(private val context: Context) {
   }
 
   private fun stopMicrophoneOnly() {
+    micCapturing = false
     recordingJob?.cancel(); recordingJob = null
     try { audioRecord?.stop() } catch (_: Exception) {}
     try { audioRecord?.release() } catch (_: Exception) {}
